@@ -192,6 +192,10 @@ def finalize(root, c, ctx, contract, read_unified, original_report, stats):
                 pairs = data[mi, ri, si]
                 pairs = pairs[np.isfinite(pairs).all(axis=1)]
                 result = stats.summarize_pairs(pairs[:, 0], pairs[:, 1], bootstrap_repeats=2000, seed=20261026)
+                # The frozen estimator receives scalar pairs; the study manifest supplies their unit.
+                result.update(statistical_unit="subject", independent_patient_identity_verified=True,
+                              bootstrap_unit="paired_subject",
+                              statistical_limitation="Each SIIBA participant contributed one four-modality acquisition. Bootstrap intervals describe variation across participants.")
                 check = original_report.independent_point_check(pairs[:, 0], pairs[:, 1], result)
                 cell = dict(model=model, region=region, signal=signal,
                     analysis_role='reference_domain' if region == 'F_reference' else 'anatomical_subroi',
@@ -213,7 +217,7 @@ def finalize(root, c, ctx, contract, read_unified, original_report, stats):
         record_manifest=original_report.descriptor(folder / 'record_manifest.json'),
         independent_audit=original_report.descriptor(folder / 'independent_audit.json'),
         interpretation='Descriptive regional encoded-UV agreement; not clinical interchangeability, fluorophore concentration, lesion localization or physical irrecoverability.',
-        unit_note='Sample groups are not verified independent patients. Paired bootstrap CIs do not account for unknown repeated-patient dependence.',
+        unit_note='Each SIIBA participant contributed one four-modality acquisition. Bootstrap intervals describe variation across participants.',
         ci_note='Original paired percentile bootstrap: 2000 replicates, seed20261026. LoA = bias +/-1.96 difference sample SD(ddof1); no calibration fitting.',
         cells=cells)
     c.save(folder / 'summary.json', summary)

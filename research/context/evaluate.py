@@ -94,7 +94,7 @@ def aggregate(root):
     f.publish(root/'report/per_group_values.csv',csvbuf.getvalue().encode('utf8'))
     f.save(root/'report/summary.json',dict(status='complete',summaries=summaries,paired_tests=tests,inputs=inputs,
           request=f.desc(root/'request.json'),per_group_values=f.desc(root/'report/per_group_values.csv'),
-          statistical_unit='sample group, not independently verified patient',
+          statistical_unit='SIIBA individual (one four-modality record per individual)',
           estimand='100 fixed replacement draws per region; mean across three fitted seeds; no physical information bound',
           uncertainty='Bootstrap across groups conditional on frozen draws/probes; separate seed variability; individual CIs not simultaneous',
           controls='Refitted shuffled local/global contextual correspondence controls reported in summaries; no selective significance tests'))

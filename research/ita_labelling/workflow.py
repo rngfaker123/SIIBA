@@ -179,7 +179,7 @@ def configure(args):
         'fresh_F_policy': 'Original forehead extension only; no P/D calls, no semantic skin filtering; every native F pixel used',
         'mi_eligibility': 'Only original complete P/D/O/F native-count receipts can confirm >=1000; missing evidence is pending, never excluded',
         'outputs': 'ITA labels and Table 2A counts only; no MI estimation or model evaluation',
-        'data_unit': 'sample_group; independent patient identity not established'}
+        'data_unit': 'One SIIBA individual per sample group (one four-modality acquisition).'}
     for folder in ('labels', 'cases', 'evidence'):
         (out / folder).mkdir(parents=True, exist_ok=True)
     save(out / 'protocol.json', protocol)

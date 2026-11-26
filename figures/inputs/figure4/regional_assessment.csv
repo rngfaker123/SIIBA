@@ -1,0 +1,31 @@
+table,model,region_or_task,metric,method,estimate,n
+4A,Single U-Net,D,mean_sigma,original,0.05474784208809156,21418
+4A,Single U-Net,D,rank_corr,original,0.29811545842667664,21418
+4A,Single U-Net,P,mean_sigma,original,0.07581022849557073,21379
+4A,Single U-Net,P,rank_corr,original,-0.05389255256077672,21370
+4A,Multi U-Net,D,mean_sigma,original,0.0639965601211927,21418
+4A,Multi U-Net,D,rank_corr,original,0.31324731681707274,21418
+4A,Multi U-Net,P,mean_sigma,original,0.08731559419899756,21379
+4A,Multi U-Net,P,rank_corr,original,-0.017304500535709415,21370
+4A,U-Net++,D,mean_sigma,original,0.051606492784947354,21418
+4A,U-Net++,D,rank_corr,original,0.24867585015434654,21418
+4A,U-Net++,P,mean_sigma,original,0.0716302864596414,21379
+4A,U-Net++,P,rank_corr,original,-0.04683543302194652,21370
+4A,Swin,D,mean_sigma,original,0.07736021602543583,21418
+4A,Swin,D,rank_corr,original,0.3402035502757653,21418
+4A,Swin,P,mean_sigma,original,0.09980326681795038,21379
+4A,Swin,P,rank_corr,original,-0.05308391367486563,21370
+4A,LDM,D,mean_sigma,original,0.089062719208934,21418
+4A,LDM,D,rank_corr,original,0.28370227776451223,21418
+4A,LDM,P,mean_sigma,original,0.10010599744227715,21379
+4A,LDM,P,rank_corr,original,0.005275764076221137,21370
+4B.1,Single U-Net,all_nonempty_P_D_O_F,coverage,Gaussian_1.96_sigma,0.07292250233426704,10710
+4B.1,Multi U-Net,all_nonempty_P_D_O_F,coverage,Gaussian_1.96_sigma,0.14453781512605043,10710
+4B.1,U-Net++,all_nonempty_P_D_O_F,coverage,Gaussian_1.96_sigma,0.03295985060690943,10710
+4B.1,Swin,all_nonempty_P_D_O_F,coverage,Gaussian_1.96_sigma,0.16059757236227826,10710
+4B.1,LDM,all_nonempty_P_D_O_F,coverage,Gaussian_1.96_sigma,0.12511671335200747,10710
+4B.1,Single U-Net,all_nonempty_P_D_O_F,coverage,group_conformal_sigma,0.9478991596638655,10710
+4B.1,Multi U-Net,all_nonempty_P_D_O_F,coverage,group_conformal_sigma,0.9483660130718954,10710
+4B.1,U-Net++,all_nonempty_P_D_O_F,coverage,group_conformal_sigma,0.9471521942110177,10710
+4B.1,Swin,all_nonempty_P_D_O_F,coverage,group_conformal_sigma,0.9447245564892623,10710
+4B.1,LDM,all_nonempty_P_D_O_F,coverage,group_conformal_sigma,0.9479925303454715,10710

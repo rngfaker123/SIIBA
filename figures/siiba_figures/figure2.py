@@ -366,25 +366,24 @@ def build(output_dir):
         assert (OUT / 'Figure2_source_data' / filename).read_bytes() == (previous / (name + '.csv')).read_bytes(), filename
     (OUT / 'Figure2_source_data' / paired_path.name).write_bytes(paired_path.read_bytes())
     caption_en = (
-        'Figure 2. Regional mutual information between RGB and UV, PLH and PLV. '
-        '(a) The illustration defines the full valid facial domain (F), porphyrin-signal region (P), '
-        'UV-spot region (D) and other valid skin (O). Bars show mutual information (MI) estimated from pixels pooled across acquisitions. '
-        f'The p value compares RGB–UV and RGB–PLH MI across the full face using a two-sided exact paired sign test. Each of the {paired["n_acquisitions"]:,} acquisitions '
-        'contributed one RGB–UV and one RGB–PLH MI estimate, each averaged over three draws of 1,000 matched full-face pixels. '
-        '(b) Stability of MI estimates as the percentage of eligible test records and the number of nearest neighbours '
-        'in the MI estimator vary. (c) Paired RGB and UV crops show the same skin patch at native resolution and '
-        'after downsampling to 1/2, 1/4 and 1/8 of the original width and height. Dot shades denote these resolutions. '
-        '(d) Regional MI across six ITA skin-tone strata. Values are means of three pixel-sampling draws; '
-        'error bars show one sample standard deviation across these draws.'
+        'Figure 2. Regional mutual information (MI) between RGB and three target modalities. '
+        '(a) The schematic defines the full valid facial domain (F), its porphyrin-signal region (P), '
+        'UV-spot region (D), and other valid skin (O). The bars compare RGB–UV, RGB–PLH, and RGB–PLV MI across all '
+        'four domains. Full-face MI was higher for RGB–PLH than for RGB–UV (two-sided exact sign test on '
+        'within-capture MI differences, p < 0.001). (b) Sensitivity of MI to the share of eligible test captures and '
+        'the number of nearest neighbours. (c) Matched RGB and UV crops illustrate downsampling from native '
+        'resolution at left to the coarsest grid at right. Fractions give image width and height relative to '
+        'the native images. The plots show MI at the corresponding scales. (d) Regional MI across skin-tone '
+        'strata. Error bars show one SD across three pixel resamplings.'
     )
     caption_cn = (
-        '图2 RGB与UV、PLH和PLV的区域互信息。'
-        '（a）示意全脸有效区域（F）、卟啉区（P）、UV斑区（D）及其余有效皮肤（O）。柱高为合并各次采集的像素后估计的互信息。'
-        f'p 值来自比较RGB–UV与RGB–PLH全脸互信息的双侧精确配对符号检验。在{paired["n_acquisitions"]:,}次采集中，每次分别计算RGB–UV和RGB–PLH的互信息，'
-        '各取三轮抽样的均值，每轮使用全脸同一位置的1,000个配对像素。'
-        '（b）改变符合条件的测试记录抽取比例及互信息估计中的近邻数，检验估计的稳定性。'
-        '（c）配对RGB与UV局部图展示同一皮肤区域在原始分辨率以及宽、高分别下采样至原始的1/2、1/4和1/8后的细节。圆点深浅表示对应的分辨率。'
-        '（d）六个ITA肤色层级内的区域互信息。数值为三次像素抽样的均值，误差线表示这三次抽样的一个样本标准差。'
+        '图 2　RGB 与三种目标模态之间的区域互信息（MI）。'
+        '（a）示意图展示了全脸有效区域（F）及其中的卟啉信号区（P）、UV 斑区（D）和其余有效皮肤区（O）。'
+        '柱状图比较四个区域内的 RGB–UV、RGB–PLH 和 RGB–PLV 互信息。全脸 RGB–PLH 互信息高于 RGB–UV。'
+        '对同一次采集的两项互信息差值进行双侧精确符号检验，p < 0.001。'
+        '（b）互信息对合格测试记录抽取比例和近邻数的敏感性。'
+        '（c）配对的 RGB 和 UV 局部图像从左至右逐级下采样，分数表示图像宽、高相对于原始尺寸的比例。'
+        '右侧为相应分辨率下的互信息。（d）各肤色层内的区域互信息，误差线表示三次像素重采样的一个标准差。'
     )
     (OUT / 'Figure2_caption_EN.txt').write_text(caption_en + '\n', encoding='utf8')
     (OUT / 'Figure2_caption_CN.txt').write_text(caption_cn + '\n', encoding='utf8')

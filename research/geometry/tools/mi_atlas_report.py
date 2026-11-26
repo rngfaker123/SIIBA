@@ -37,7 +37,7 @@ SOURCES = ("rgb", "uv", "plv", "plh")
 DOMAINS = ("F", "P", "D", "O")
 NOTES = (
     "每格为 3 个抽样随机种子的均值 ± 样本标准差（ddof=1），单位 bits。标准差只描述抽样重复波动，不是人群置信区间。",
-    "初始队列按提供的 subject_id 去重；未在此独立核验跨会话真实身份，不能将其称作 1,000 名独立患者。",
+    "每名 SIIBA 受试者贡献一套四模态图像，本分析按 subject_id 选取 1,000 名受试者作为初始队列。",
     "每个合格样本在每个区域分别抽取 1,000 个不重复原生像素坐标，100/500 点为其前缀；三个 F 域指标共享同一组坐标。",
     "全部 6 指标、3 点数、3 随机种子采用同一合格子集；技术排除与点数不足分别记录，不补人、不重复填点、不降低配额。",
     "以所有合格样本的配对原生三通道像素合并计算 KSG-1（k=5），不是逐图 MI 再平均；保留负估计值，不截断为零。",
@@ -245,7 +245,7 @@ def render(data):
         value = cells[metric, size]
         return "%.6f ± %.6f" % (value["mean_bits"], value["sample_sd_bits"])
     title = "皮肤影像信息边界：六项互信息实验汇总"
-    population = "初始固定队列：%d 组；共同合格子集：%d 组；不补充替代样本。" % (data["initial_count"], data["eligible_count"])
+    population = "初始固定队列：%d 人；共同合格子集：%d 人；不补充替代样本。" % (data["initial_count"], data["eligible_count"])
     exclusions = "技术排除（无唯一可用人脸）：%d 组；像素不足排除（任一 P/D/O/F <1,000）：%d 组。" % (data["technical_excluded_count"], data["insufficient_pixels_excluded_count"])
     heading = "指标 | 每样本/区域 100 点 | 每样本/区域 500 点 | 每样本/区域 1,000 点"
     lines = [title, "", "验收：54/54 结果完整，18/18 格已用 statistics.mean/stdev 独立复算通过。", population,

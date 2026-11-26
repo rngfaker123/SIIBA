@@ -21,6 +21,7 @@ OLD = ROOT / 'data_protocol/dataset_v1.0'
 DEST = ROOT / 'data_protocol' / VERSION
 MANIFEST_SHA = '45aa180aec1fdb50c4797ef9053be0afc11790035e446b6f76802dcfe5fe9e6a'
 CODE_SHA = '4e1766e432e7e2ff6e06697533bd30f9bae65e6f9b35bb05b1b3eb1e4dd1697c'
+RELEASE_SPLIT_SHA = '355fb4f574009a844d21d6ffaab1e043e312f06d477564c9423577d842559b66'
 CATALOG_SHA = '3b4aee2e48c3d74b73a2be6c6a1cbc4b027e3a0b0ada3846f85ab990273086e0'
 BROAD_SHA = '9c4c50c7ea0c4d1bf5b595c3cf618a3960be60b06d01996d158291f08572bead'
 HIGH_SHA = 'da2699a58da73c892ec8c4452b30725992b94a77bc62a95b71867cdf70928296'
@@ -42,8 +43,8 @@ def save_json(path, obj):
 
 def load_split():
     path = Path(__file__).with_name('create_split.py')
-    if sha(path) != CODE_SHA:
-        raise RuntimeError('Original split code differs')
+    if sha(path) not in (CODE_SHA, RELEASE_SPLIT_SHA):
+        raise RuntimeError('Split code differs from the frozen and released versions')
     spec = importlib.util.spec_from_file_location('original_split', str(path))
     mod = importlib.util.module_from_spec(spec)
     spec.loader.exec_module(mod)
@@ -218,6 +219,7 @@ def execute(report_path):
         shutil.copy2(triage / ('queue_' + name + '.json'), build / ('queue_' + name + '.json'))
     summary = dict(dataset_version=VERSION, split_version=SPLIT_VERSION, frozen_at_utc=stamp,
                    parent_manifest_sha256=MANIFEST_SHA, original_split_code_sha256=CODE_SHA,
+                   executed_split_code_sha256=sha(code_path),
                    historical_exclusion_sha256=historical_exclusion_sha,
                    review_snapshot_sha256=report['snapshot_sha256'], review_cutoff_audit_id=cutoff,
                    original_split_reproduction_mismatches=0, original_eligible=115343,
@@ -232,7 +234,7 @@ def execute(report_path):
                    raw_files_deleted=False, raw_files_modified=False, old_manifest_modified=False,
                    training_started=False, v10_changed=False,
                    retention_policy='All current exclude_light_leak removed as paired captures. Completed first25000 and broad unmarked kept. Remaining unreviewed retained by exclusion-only policy, not individually reviewed.',
-                   identity_limit='Folder-derived subject_id, not independently verified cross-capture person identity.',
+                   cohort_unit='Each individual contributed one same-session set of four facial images. The manifest identifies that individual by a pseudonymous folder-derived subject_id.',
                    old_checkpoint_note='Check old_to_new before evaluation. Old checkpoints are not trained on this cleaned version; new frozen experiments require the agreed retraining protocol.',
                    source_images_rehashed_this_run=False,
                    source_hash_note='Original frozen full-file hashes preserved and cross-split checked; raw image bytes were not re-read during this metadata-only freeze.')

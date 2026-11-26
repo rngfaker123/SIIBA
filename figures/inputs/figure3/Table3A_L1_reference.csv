@@ -51,3 +51,11 @@ ldm,PLH,P,0.022 ± 0.005
 ldm,PLH,D,0.019 ± 0.004
 ldm,PLH,O,0.019 ± 0.004
 ldm,PLH,F,0.019 ± 0.004
+swin,PLV,P,0.015 ± 0.008
+swin,PLV,D,0.014 ± 0.007
+swin,PLV,O,0.014 ± 0.006
+swin,PLV,F,0.014 ± 0.006
+ldm,PLV,P,0.017 ± 0.008
+ldm,PLV,D,0.016 ± 0.007
+ldm,PLV,O,0.016 ± 0.006
+ldm,PLV,F,0.016 ± 0.006

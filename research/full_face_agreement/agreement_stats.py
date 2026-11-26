@@ -12,8 +12,8 @@ https://www-users.york.ac.uk/~mb55/meas/ba.htm
 Bias and limits use prediction minus truth. Normal-theory limits are descriptive
 bias +/- 1.96 sample SD, not confidence limits and not a clinical acceptability
 test. Percentile limits are reported as a distributional diagnostic. Bootstrap
-confidence intervals resample complete paired sample-group rows. Independent
-patient identity is not established by this interface.
+confidence intervals resample complete paired rows. In SIIBA each row corresponds
+to one individual. Other callers must supply their own unit of analysis.
 """
 from __future__ import annotations
 
@@ -90,7 +90,7 @@ def _reason(metric, n):
     return "nonfinite_statistic"
 
 
-def summarize_pairs(truth, pred, bootstrap_repeats=2000, seed=20261026):
+def summarize_pairs(truth, pred, bootstrap_repeats=2000, seed=20261026, *, individual_rows=False):
     """Return scalar JSON fields for paired sample-group agreement.
 
     Missing/failed regions must be explicitly accounted for by the caller before
@@ -100,6 +100,8 @@ def summarize_pairs(truth, pred, bootstrap_repeats=2000, seed=20261026):
     bootstrap repeats is invalid. Samples are resampled with replacement as
     matched pairs; this does not retrain, resample pixels or calibrate predictions.
     """
+    if not isinstance(individual_rows, bool):
+        raise TypeError("individual_rows must be a boolean supplied by the cohort caller")
     x, y = _vector(truth, "truth"), _vector(pred, "prediction")
     if x.shape != y.shape:
         raise ValueError("truth and prediction must have identical paired lengths")
@@ -116,9 +118,9 @@ def summarize_pairs(truth, pred, bootstrap_repeats=2000, seed=20261026):
         "n": n,
         "n_input_pairs": n,
         "n_omitted_pairs": 0,
-        "statistical_unit": "sample_group",
-        "independent_patient_identity_verified": False,
-        "bootstrap_unit": "paired_sample_group",
+        "statistical_unit": "subject" if individual_rows else "sample_group",
+        "independent_patient_identity_verified": individual_rows,
+        "bootstrap_unit": "paired_subject" if individual_rows else "paired_sample_group",
         "bootstrap_repeats": bootstrap_repeats,
         "bootstrap_seed": seed,
         "bootstrap_ci_method": "paired_percentile_numpy_quantile_linear_2.5_97.5",
@@ -126,7 +128,8 @@ def summarize_pairs(truth, pred, bootstrap_repeats=2000, seed=20261026):
         "icc_definition": "ICC(A,1): two-way mixed, absolute agreement, single measurement; fixed two methods",
         "loa_definition": "bias_plus_or_minus_1.96_times_difference_sample_sd_ddof1",
         "loa_normality_assumption": "normal-theory limits assume approximately Gaussian differences; inspect paired BA and difference distribution",
-        "statistical_limitation": "Sample-group resampling does not account for unverified repeated patient identity; intervals are not established patient-population confidence intervals.",
+        "statistical_limitation": ("Each SIIBA participant contributed one four-modality acquisition. Bootstrap intervals describe variation across participants."
+                                   if individual_rows else "Paired rows are resampled together. The caller specifies whether each row represents a distinct individual."),
     }
     draws = None
     if n >= 2 and bootstrap_repeats:

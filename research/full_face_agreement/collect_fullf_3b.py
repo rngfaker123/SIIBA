@@ -25,7 +25,7 @@ REGIONS = ("Forehead", "Image-left cheek", "Image-right cheek", "Nose", "Chin", 
 CHANNELS = "RGB"
 SELECTION_SHA = "c3d63a9610ada7bca6161de225e848132a0679e9514d00b92b0f53f14cbc720f"
 CATALOG_SHA = "81fae57d92370e825950fe98c584bce5177a999dcb298cbee447efce7f971d89"
-STATS_SHA = "cac2f1219f819575aa4973236f6d2843736a8631512a9f386dac61b2e0eeff70"
+STATS_SHA = "a7ddb20de1d555ea67de53753f2ba04c4a61c415b896ecad5362f1209dbf918d"
 REFERENCE_SHA = "6ed87757eb3ca71ba193d6e66c11b4bdf0a841793dd20fb5e0ace22e477887d0"
 KEYS = ("truth", "pred", "area", "labels")
 
@@ -140,7 +140,7 @@ def verified_estimates(rows, ids, missing, reference):
     for region in range(6):
         estimates = []
         for ch in range(3):
-            stat = agreement_stats.summarize_pairs(v[:, 0, region, ch], v[:, 1, region, ch], bootstrap_repeats=0)
+            stat = agreement_stats.summarize_pairs(v[:, 0, region, ch], v[:, 1, region, ch], bootstrap_repeats=0, individual_rows=True)
             require(stat["n"] == len(v) and stat["icc_a1"] is not None, "Undefined paired ICC(A,1)")
             estimates.append(stat["icc_a1"])
         iccs.append(estimates)

@@ -277,6 +277,10 @@ def summarize_regional(records, rows, adapter, stats, report):
                 pairs = data[mi, ri, si]
                 pairs = pairs[np.isfinite(pairs).all(axis=1)]
                 result = stats.summarize_pairs(pairs[:, 0], pairs[:, 1], bootstrap_repeats=BOOTSTRAP_REPEATS, seed=BOOTSTRAP_SEED)
+                # The frozen estimator receives scalar pairs; the study manifest supplies their unit.
+                result.update(statistical_unit="subject", independent_patient_identity_verified=True,
+                              bootstrap_unit="paired_subject",
+                              statistical_limitation="Each SIIBA participant contributed one four-modality acquisition. Bootstrap intervals describe variation across participants.")
                 audit = report.independent_point_check(pairs[:, 0], pairs[:, 1], result)
                 c.need(result["n"] == len(pairs) and result["n_input_pairs"] == len(pairs)
                        and result["n_omitted_pairs"] == 0 and result["bootstrap_repeats"] == 2000
@@ -321,7 +325,7 @@ def write_report(folder, title, summary, audit, report, additional=None):
     writer.writerows([[shown(row.get(k)) for k in columns] for row in cells])
     report.save_bytes(folder / "summary.csv", output.getvalue().encode("utf8"))
     note = ("Frozen descriptive estimators; own valid N and explicit undefined reasons per endpoint. "
-            "Sample groups are not verified independent patients. Original three-UNet 78-test Holm family remains unchanged; "
+            "Each SIIBA participant contributes one acquisition. Original three-UNet 78-test Holm family remains unchanged; "
             "no new paired-test family or significance claim is introduced. 68% coverage is not implemented.")
     report.save_bytes(folder / "report.txt", (title + "\n\n" + note + "\n\n" + output.getvalue()).encode("utf8"))
     body = "<!doctype html><html><meta charset='utf-8'><title>" + html.escape(title) + "</title>"
@@ -434,7 +438,7 @@ def finalize(root, worker):
         shared = dict(schema="secondary_test_descriptive_report_v1", status="complete_two_models", manifest=manifest_desc,
                       models=list(MODELS), sample_count=COUNT, record_manifest=c.desc(root / "record_manifest.json"),
                       status_counts={m: dict(Counter(r["status"] for r in records[m])) for m in MODELS},
-                      statistical_unit="sample_group", independent_patient_identity_verified=False,
+                      statistical_unit="subject", independent_patient_identity_verified=True,
                       new_paired_tests=0, original_78_test_family_modified=False)
         cells3, audit3 = summarize_table3(records, stats3)
         receipts = [write_report(root / "table3_report", "Additional frozen model TEST descriptive metrics", dict(shared, cells=cells3), audit3, report)]

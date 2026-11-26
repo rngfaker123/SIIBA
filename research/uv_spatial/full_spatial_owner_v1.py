@@ -194,7 +194,7 @@ def collect():
     comparisons=c.comparisons({mid:v['comparisons_input'] for mid,v in models.items()})
     exported={mid:{k:v[k] for k in ('spatial','coverage','independent_summary_checks')} for mid,v in models.items()}
     save(ROOT/'summary.json',dict(time=io.now(),models=exported,comparisons=comparisons,request=desc(ROOT/'request.json'),
-        bootstrap_repeats=2000,bootstrap_seed=20261029,STD='Across sample groups, ddof1; not training-seed or verifiedpatient CI',
+        bootstrap_repeats=2000,bootstrap_seed=20261029,STD='Sample standard deviation across individuals (one four-modality record each, ddof=1)',
         original1000_preserved=True,full_cohort_scope_extension=True))
     sys.path.insert(0,str(B/'experiments/ksg_stability_20261030_v1/runtime_plot'))
     import matplotlib;matplotlib.use('Agg');import matplotlib.pyplot as plt

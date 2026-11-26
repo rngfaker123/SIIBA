@@ -99,18 +99,17 @@ def build():
         ax.add_patch(Rectangle((centre - 32, 468), 64, 19, edgecolor="none", facecolor=color))
         label(centre, 510, name, 9.4, ha="center")
 
-    heading(528, 409, 4, "UV uncertainty")
-    label(528, 440, "Test error ranking and calibrate UV-object count intervals.")
+    heading(528, 409, 4, "UV uncertainty screening")
+    label(528, 440, "Rank reconstructions by mean full-face uncertainty.")
     for index, bar_height in enumerate([8, 13, 18, 23, 28]):
         ax.add_patch(Rectangle((575 + 18 * index, 492 - bar_height), 12, bar_height,
-                               edgecolor="none", facecolor="#766D98"))
-    segment([571, 664], [493, 493], color="#766D98", lw=.8)
-    label(617, 515, "Rank by predicted σ", 10.5, ha="center")
-    segment([793, 921], [479, 479], color="#766D98", lw=2)
-    for x in [793, 921]:
-        segment([x, x], [471, 487], color="#766D98", lw=2)
-    ax.plot(857, 479, "o", color="#52496F", ms=5)
-    label(857, 515, "95% target coverage", 10.5, ha="center")
+                               edgecolor="#766D98", linewidth=1,
+                               facecolor="#766D98" if index < 4 else "white"))
+    segment([574, 574, 642, 642], [496, 500, 500, 496], color="#52496F", lw=1)
+    label(608, 518, "Retain lowest 80%", 10.5, ha="center")
+    arrow((682, 483), (739, 483), ACCENT)
+    label(754, 471, "Whole-face spot counts", 11, weight="bold")
+    label(754, 496, "Local signal intensity", 11, weight="bold")
 
     OUTPUT.parent.mkdir(parents=True, exist_ok=True)
     fig.savefig(OUTPUT, dpi=200, facecolor="white")

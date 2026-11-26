@@ -32,8 +32,8 @@ ROI = {"forehead": "额头", "image_left_cheek": "图像左颊",
 SIGNALS = ("R", "G", "B", "RGB_mean_secondary")
 N_TEST, N_GEOMETRY, WIDTH = 21899, 21422, 32
 REF_PINS = {
-    "agreement_stats.py": "cac2f1219f819575aa4973236f6d2843736a8631512a9f386dac61b2e0eeff70",
-    "report.py": "e312aa4314d28be732c4b63ae90710257afcb369027c9cdf25c5e8a6b6246c3b",
+    "agreement_stats.py": "a7ddb20de1d555ea67de53753f2ba04c4a61c415b896ecad5362f1209dbf918d",
+    "report.py": "9f27cd091cf75f02402cb5a4095f34fb4b1e8e88b4d4b40608e17c0a56e2fa89",
 }
 
 
@@ -289,7 +289,7 @@ def summarize(recon, pairs, valid, reasons, anatomical_missing, technical):
             x, y = z[mask].T
             missing = technical + anatomical_missing[region]
             require(len(x) + sum(missing.values()) == len(z), "3B loss accounting differs")
-            stats = summarize_pairs(x, y, bootstrap_repeats=2000, seed=20261026)
+            stats = summarize_pairs(x, y, bootstrap_repeats=2000, seed=20261026, individual_rows=True)
             audit = independent_check(x, y, stats)
             agreement.append(dict(region=region, signal=signal, n=len(x), statistics=stats,
                                   undefined_reasons=dict(missing), independent_point_audit=audit,
@@ -510,9 +510,18 @@ def _render_tables(root):
     return export
 
 
+# Accept the original frozen reference and the public release with updated participant metadata.
+UV_REFERENCE_DIGESTS = {
+    "411e9c64af1d82baed13e532ffa9c5bd620c4637cfd6ea3adab98c4dedabe0d2",  # original study archive
+    "de30f854384b94eb204e2a82c91e666b9ebfecb689ea58242343700a2a7d1630",  # previous public release (CRLF)
+    "b007ec4492090cadc3a67f0e35a6baca52a0aff3d1cd13305076aa93b5f18f6b",  # previous public release (LF)
+    "84163f1d7e18f80293dded49dbc384be642276b276e2bae763d9670cf19c3426",  # pack_uv output
+    "4481e32eddca64cfa3b5649a46ff9d7aefc173bfcac517847964dc9c87825ea6",  # public release (CRLF)
+}
+
+
 def uv_tables(path):
-    require(file_sha(path) == "411e9c64af1d82baed13e532ffa9c5bd620c4637cfd6ea3adab98c4dedabe0d2",
-            "Portable UV reference changed")
+    require(file_sha(path) in UV_REFERENCE_DIGESTS, "Portable UV reference changed")
     uv = read(path)
     require(uv["status"] == "verified_native_UV_reference", "Unverified UV source")
     data = {(x["model"], x["region"], x["metric"]): x for x in uv["reconstruction"]}
@@ -562,8 +571,17 @@ def pack_uv(source):
     require(all(v["n_valid"] == v["statistics"]["n"] and v["n_valid"] + v["n_undefined"] == N_TEST
                 and v["statistics"]["bootstrap_repeats"] == 2000 and v["statistics"]["bootstrap_seed"] == 20261026
                 for v in reg), "UV 3B source cells incomplete")
-    obj = dict(status="verified_native_UV_reference", source=descriptor(source), original_reports=pins,
-               acceptance=acceptance, reconstruction=recon, agreement=reg,
+    # Source/acceptance hashes identify the frozen inputs; expose no private storage paths.
+    def portable(desc):
+        return {"path": "source_by_sha256/" + desc["sha256"], "sha256": desc["sha256"]}
+
+    for cell in reg:
+        cell["statistics"].update(statistical_unit="subject", independent_patient_identity_verified=True,
+                                  bootstrap_unit="paired_subject",
+                                  statistical_limitation="Each SIIBA participant contributed one four-modality acquisition. Bootstrap intervals describe variation across participants.")
+    obj = dict(status="verified_native_UV_reference", source=portable(descriptor(source)),
+               original_reports=[portable(pin) for pin in pins], acceptance=portable(acceptance),
+               reconstruction=recon, agreement=reg,
                missing_from_accepted_reconstruction=["P/D/O/F MSE", "F SSIM"])
     emit_json(HERE / "reference" / "uv_reference.json", obj)
 

@@ -1,273 +1,289 @@
-"""Revise Figure 4 using the accepted uncertainty and calibration records."""
-import csv
-import json
-import hashlib
+"""Reproduce the manuscript UV uncertainty and task-specific screening panels."""
 from pathlib import Path
 from .input_paths import INPUT_ROOT
 
-import matplotlib as mpl
-mpl.use("Agg")
-from matplotlib import pyplot as plt
+import matplotlib
+matplotlib.use("Agg")
+import matplotlib.pyplot as plt
+from matplotlib.font_manager import FontProperties
 from matplotlib.lines import Line2D
+from matplotlib.patches import Patch
 import numpy as np
+import pandas as pd
 from PIL import Image
 
-from .style import (FONT, REGION_ORDER, REGION_COLORS as COLORS, REGION_NAMES as NAMES,
-                    REGION_MARKERS, MODEL_ORDER as MODEL_NAMES, MODEL_COLORS,
-                    MODEL_MARKERS as MARKERS)
 
-ROOT = Path(__file__).resolve().parents[1]
-ASSETS = INPUT_ROOT / "figure4"
-MODELS = ("unet_single", "unet_multi", "unetplusplus", "swin", "ldm")
-RETAINED = (50, 80, 90, 100)
+INPUT = INPUT_ROOT / 'figure4'
+WIDTH, HEIGHT = 612, 648
+MODELS = {
+    "unet_single": "Single-target U-Net",
+    "unet_multi": "Multi-target U-Net",
+    "unetplusplus": "U-Net++",
+    "swin": "Swin Transformer",
+    "ldm": "Latent diffusion model",
+}
+SOURCE_NAMES = {"Single U-Net": "unet_single", "Multi U-Net": "unet_multi",
+                "U-Net++": "unetplusplus", "Swin": "swin", "LDM": "ldm"}
+RAW, CONFORMAL = "Gaussian_1.96_sigma", "group_conformal_sigma"
+SIGNALS = {"P": ("Porphyrin", "#C34359", "o"), "D": ("UV spots", "#416FA3", "s")}
+INK, ZERO_LINE, GRID = "#000000", "#505861", "#DDE1E4"
+PAIR_LINE = "#263B52"
+AXIS_LABEL_FONT = FontProperties(family="Arial", size=10, weight="normal", style="normal")
+RC = {
+    "font.family": "Arial", "font.size": 9.5, "text.color": INK,
+    "axes.labelcolor": INK, "axes.edgecolor": "#717982", "axes.linewidth": .6,
+    "axes.spines.top": False, "axes.spines.right": False, "axes.labelsize": 10,
+    "xtick.color": INK, "ytick.color": INK, "xtick.labelsize": 9.5,
+    "ytick.labelsize": 9.5, "pdf.fonttype": 42, "svg.fonttype": "none",
+    "savefig.facecolor": "white", "axes.unicode_minus": True,
+}
 
 
-def verify_inputs():
-    """Check source hashes."""
-    manifest = json.loads((ASSETS / "provenance.json").read_text(encoding="utf8"))
-    for item in manifest["inputs"]:
-        path = ASSETS / item["file"]
-        actual = hashlib.sha256(path.read_bytes()).hexdigest()
-        if actual != item["sha256"]:
-            raise ValueError(f"Source hash mismatch: {item['file']}")
+def box(fig, x, top, w, h):
+    return fig.add_axes([x / WIDTH, 1 - (top + h) / HEIGHT, w / WIDTH, h / HEIGHT])
 
 
-def load_risk_values():
-    """Read selection estimates."""
-    with (ASSETS / "Table4B_plotted.csv").open(encoding="utf-8-sig", newline="") as stream:
-        rows = list(csv.DictReader(stream))
-    values = {}
-    for row in rows:
-        key = (row["analysis"], row["region_or_task"], row["metric"],
-               row["method"], row["model"])
-        mean = float(row["mean"])
-        low, high = float(row["CI95_low"]), float(row["CI95_high"])
-        if key in values or not low <= mean <= high:
-            raise ValueError(f"Invalid estimate {key}")
-        values[key] = np.array([mean, low, high])
-    return values
+def text(fig, x, y, string, **options):
+    return fig.text(x / WIDTH, 1 - y / HEIGHT, string, va="center", **options)
+
+
+def heading(fig, x, y, letter, title):
+    text(fig, x, y, letter, fontsize=14, weight="bold")
+    text(fig, x + 18, y, title, fontsize=11, weight="bold")
+
+
+def estimates(error_file):
+    all_errors = pd.read_csv(error_file)
+    counts = all_errors.loc[all_errors.task.eq("count")].copy()
+    intensity = all_errors.loc[all_errors.task.eq("pixel") & all_errors.retention.eq(.8)].copy()
+    models, signals = list(MODELS), list(SIGNALS)
+    for frame, columns, levels in [
+        (counts, ["model", "signal", "retention"], [models, signals, [.5, .8, .9, 1]]),
+        (intensity, ["model", "signal"], [models, signals]),
+    ]:
+        idx = pd.MultiIndex.from_frame(frame[columns])
+        expected = pd.MultiIndex.from_product(levels, names=columns)
+        if idx.has_duplicates or len(idx.symmetric_difference(expected)):
+            raise ValueError(f"Unexpected or missing estimates for {columns}")
+    for frame in [counts, intensity]:
+        np.testing.assert_allclose(frame.reduction_pct, 100 * (1 - frame.mean_kept / frame.mean_all))
+    for frame in [counts.loc[counts.retention.eq(.8)], intensity]:
+        if not frame.n_kept.eq(8546).all() or not frame.n_total.eq(10682).all():
+            raise ValueError("Unexpected evaluation cohort")
+    return counts, intensity.set_index(["signal", "model"])
+
+
+def assessment_estimates(source):
+    results = pd.read_csv(source, encoding="utf-8-sig")
+    results["model"] = results.model.map(SOURCE_NAMES)
+    regional = results.loc[
+        results.table.eq("4A") & results.method.eq("original") &
+        results.metric.isin(["mean_sigma", "rank_corr"]) & results.region_or_task.isin(SIGNALS)
+    ]
+    joint = results.loc[
+        results.table.eq("4B.1") & results.metric.eq("coverage") &
+        results.region_or_task.eq("all_nonempty_P_D_O_F") & results.method.isin([RAW, CONFORMAL])
+    ]
+    if not joint.n.eq(10710).all() or not joint.estimate.between(0, 1).all():
+        raise ValueError("Unexpected evaluation cohort or event probability in joint coverage")
+    expected_models = list(MODELS)
+    for frame, dims in [(regional, {"model": expected_models, "region_or_task": list(SIGNALS),
+                                     "metric": ["mean_sigma", "rank_corr"]}),
+                        (joint, {"model": expected_models, "method": [RAW, CONFORMAL]})]:
+        expected = pd.MultiIndex.from_product(dims.values(), names=dims)
+        actual = pd.MultiIndex.from_frame(frame[list(dims)])
+        if actual.has_duplicates or len(actual.symmetric_difference(expected)) or not np.isfinite(frame.estimate).all():
+            raise ValueError("Missing, duplicate or invalid assessment rows")
+    regional = regional.pivot(index="model", columns=["metric", "region_or_task"], values="estimate").reindex(MODELS)
+    joint = 100 * joint.pivot(index="model", columns="method", values="estimate").reindex(MODELS)
+    return regional, joint
+
+
+def case_images(fig, image_dir):
+    heading(fig, 12, 15, "a", "Uncertainty and error in one RGB-to-UV reconstruction")
+    specs = [("Measured UV", "measured_uv.png"), ("Predicted uncertainty (σ)", "uncertainty.png"),
+             ("Absolute UV error", "absolute_error.png")]
+    faces = []
+    side = 133
+    gap = 32
+    left = (WIDTH - len(specs) * side - (len(specs) - 1) * gap) / 2
+    for j, (name, filename) in enumerate(specs):
+        x = left + j * (side + gap)
+        text(fig, x + side / 2, 34, name, ha="center", fontsize=10.5, weight="bold")
+        with Image.open(image_dir / filename) as source:
+            if source.size != (1024, 1024):
+                raise ValueError("The registered example must be the original 1024 px triplet")
+            image = np.asarray(source.convert("RGB"))
+        ax = box(fig, x, 43, side, side)
+        ax.imshow(image, interpolation="none")
+        ax.set_axis_off()
+        faces.append(ax)
+    text(fig, 288, 185, "σ and absolute error", fontsize=9.5)
+    text(fig, 385, 185, "0", ha="right", fontsize=9.5)
+    key = box(fig, 391, 182, 69, 6)
+    key.imshow(np.linspace(0, 1, 256)[None, :], cmap="gray", vmin=0, vmax=1,
+               interpolation="nearest", aspect="auto")
+    key.set_axis_off()
+    text(fig, 466, 185, "≥0.14", fontsize=9.5)
+    return faces
+
+
+def signal_key(fig, x, y):
+    handles = [Line2D([], [], marker=m, ls="none", ms=5.3, color=c, label=f"{s}  {n}")
+               for s, (n, c, m) in SIGNALS.items()]
+    fig.legend(handles=handles, frameon=False, ncol=2, loc="center left",
+               bbox_to_anchor=(x/WIDTH, 1-y/HEIGHT), borderaxespad=0, handlelength=.8,
+               handletextpad=.35, columnspacing=1.45, fontsize=9.5)
+
+
+def counting(fig, counts):
+    heading(fig, 12, 404, "c", "Spot-count error after uncertainty screening")
+    ax = box(fig, 52, 437, 202, 159)
+    ax.set_axisbelow(True)
+    ax.grid(axis="y", color=GRID, linewidth=.55)
+    ax.axvline(80, color=INK, ls=(0, (4, 3)), lw=.8, zorder=1.9)
+    for signal, (_, color, marker) in SIGNALS.items():
+        model_estimates = counts.loc[counts.signal.eq(signal)]
+        summary = model_estimates.groupby("retention").reduction_pct.agg(["min", "median", "max"])
+        retained = 100 * summary.index.to_numpy()
+        ax.fill_between(retained, summary["min"].to_numpy(), summary["max"].to_numpy(),
+                        color=color, alpha=.14, linewidth=0)
+        ax.plot(retained, summary["median"], color=color, marker=marker, lw=1.55,
+                ms=4, mec="white", mew=.55)
+    key = [Line2D([], [], color="#48535D", lw=1.6, label="Five-model median"),
+           Patch(facecolor="#D5D9DD", edgecolor="none", label="Model range (min–max)")]
+    fig.legend(handles=key, loc="center left", bbox_to_anchor=(30/WIDTH, 1-421/HEIGHT),
+               ncol=2, fontsize=9.5, frameon=False, borderaxespad=0,
+               handlelength=1.3, handletextpad=.45, columnspacing=1.4)
+    ax.set_xlim(47, 103)
+    ax.set_ylim(-1.5, 51)
+    ax.set_xticks([50, 80, 90, 100])
+    ax.set_yticks([0, 10, 20, 30, 40, 50])
+    ax.tick_params(length=2.3, pad=3)
+    ax.set_xlabel("Captures retained (%)", labelpad=4, fontproperties=AXIS_LABEL_FONT)
+    ax.set_ylabel("Count MAE reduction (%)", labelpad=4, fontproperties=AXIS_LABEL_FONT)
+    return ax
+
+
+def local_intensity(fig, intensity):
+    heading(fig, 278, 404, "d", "Pixel intensity error in UV signal regions")
+    ax = box(fig, 386, 437, 201, 159)
+    ax.set_axisbelow(True)
+    ax.grid(axis="x", color=GRID, linewidth=.55)
+    ax.axvline(0, lw=.9, color=ZERO_LINE)
+    for signal, (_, color, _) in SIGNALS.items():
+        values = intensity.loc[signal].reindex(MODELS)
+        ys = np.arange(len(MODELS)) + (-.105 if signal == "P" else .105)
+        ax.barh(ys, values.reduction_pct, height=.29, color=color, alpha=.92, zorder=2)
+        # Whiskers are offset by signal so a CI crossing zero remains visible.
+        ax.hlines(ys, values.ci_low, values.ci_high, color=INK, linewidth=.78, zorder=3)
+        ax.vlines(values.ci_low, ys-.075, ys+.075, color=INK, linewidth=.78, zorder=3)
+        ax.vlines(values.ci_high, ys-.075, ys+.075, color=INK, linewidth=.78, zorder=3)
+    ax.set_yticks(range(len(MODELS)), list(MODELS.values()))
+    ax.set_ylim(4.55, -.55)
+    ax.set_xlim(-2.15, 5)
+    ax.set_xticks([-2, 0, 2, 4])
+    ax.spines["left"].set_visible(False)
+    ax.tick_params(axis="y", length=0, pad=4)
+    ax.tick_params(axis="x", length=2.3, pad=3)
+    ax.set_xlabel("Pixel MAE reduction (%)", labelpad=4, fontproperties=AXIS_LABEL_FONT)
+    ax.set_ylabel("Model", labelpad=4, fontproperties=AXIS_LABEL_FONT)
+    return ax
+
+
+def assess_uncertainty(fig, regional, joint):
+    heading(fig, 12, 204, "b", "Regional uncertainty and interval calibration")
+    signal_key(fig, 142, 223)
+    handles = [
+        Line2D([], [], ls="none", marker="o", mec=ZERO_LINE, mfc=fill,
+               markersize=5.2, label=name)
+        for fill, name in [("white", "Raw Gaussian"), (ZERO_LINE, "Conformal")]
+    ]
+    fig.legend(handles=handles, frameon=False, ncol=2, loc="center left",
+               bbox_to_anchor=(425/WIDTH, 1-223/HEIGHT), borderaxespad=0, handlelength=.8,
+               handletextpad=.35, columnspacing=1.15, fontsize=9.5)
+    panels = [
+        ("Uncertainty magnitude", "Mean predicted σ", (.043, .107), [.05, .07, .09]),
+        ("Local error ranking", "Mean Spearman ρ", (-.10, .40), [-.1, 0, .2, .4]),
+        ("Joint regional coverage", "Captures meeting target (%)", (-3, 101), [0, 25, 50, 75, 95]),
+    ]
+    axes = []
+    positions = np.arange(len(MODELS))
+    for j, (title, xlabel, limits, ticks) in enumerate(panels):
+        x, w = 125 + 164*j, 133
+        text(fig, x+w/2, 243, title, ha="center", fontsize=10.5, weight="bold")
+        ax = box(fig, x, 254, w, 99)
+        ax.set_axisbelow(True)
+        ax.grid(axis="x", color=GRID, linewidth=.55)
+        if j < 2:
+            metric = ("mean_sigma", "rank_corr")[j]
+            if metric == "rank_corr":
+                ax.axvline(0, color=ZERO_LINE, lw=.8)
+            ax.hlines(positions, regional[(metric, "P")], regional[(metric, "D")],
+                      color=PAIR_LINE, linewidth=.85, zorder=2)
+            for signal, (_, colour, marker) in SIGNALS.items():
+                ax.scatter(regional[(metric, signal)], positions, s=30, marker=marker,
+                           color=colour, linewidths=.45, edgecolors="white", zorder=3)
+        else:
+            ax.axvline(95, color=INK, ls=(0, (4, 3)), lw=.8, zorder=2)
+            ax.hlines(positions, joint[RAW], joint[CONFORMAL],
+                      color=PAIR_LINE, linewidth=.85, zorder=2)
+            for method, fill in [(RAW, "white"), (CONFORMAL, ZERO_LINE)]:
+                ax.scatter(joint[method], positions, marker="o", s=27, facecolor=fill,
+                           edgecolor=ZERO_LINE, linewidth=.9, zorder=3)
+        ax.set_xlim(*limits)
+        ax.set_xticks(ticks)
+        if j == 1:
+            ax.set_xticklabels(["−0.1", "0", "0.2", "0.4"])
+        ax.set_yticks(positions, list(MODELS.values()) if j == 0 else [""] * len(MODELS))
+        ax.set_ylim(4.45, -.45)
+        ax.spines["left"].set_visible(False)
+        ax.tick_params(axis="y", length=0, pad=6)
+        ax.tick_params(axis="x", length=2.3, pad=3)
+        ax.set_xlabel(xlabel, labelpad=3, fontproperties=AXIS_LABEL_FONT)
+        axes.append(ax)
+    return axes
+
+
+CAPTION_EN = """Figure 4. The benefit of uncertainty screening varies by UV signal and measurement task.
+(a) Measured UV image, predicted uncertainty (σ), and absolute reconstruction error for the same face.
+(b) Left, mean predicted σ in the porphyrin (P) and UV-spot (D) regions. Centre, Spearman correlation between σ and channel-averaged absolute pixel error, calculated within each region of each capture and then averaged across captures. Right, percentage of captures meeting the joint coverage criterion before calibration (open circles) and after split conformal calibration (filled circles). A capture met the criterion if the prediction intervals covered at least 95% of measured channel intensities in every nonempty region among P, D, other valid skin (O), and the full valid face (F), with pixels weighted by their regional membership. The dashed line marks the target of 95% of captures. In all three plots, each horizontal line connects estimates for the same model.
+(c) Each model ranked captures by mean full-face σ and retained those with the lowest values. Curves show the percentage reduction in whole-face spot-count mean absolute error (MAE) relative to retaining all eligible captures. For each signal, the curve shows the median across the five models and the shaded band spans the model range. The dashed line marks 80% retention.
+(d) Percentage reduction in pixel MAE within P and D for the same 80% of captures retained by each model. Positive values indicate lower error relative to all eligible captures. Error bars show paired 95% bootstrap confidence intervals.
+"""
+
+CAPTION_CN = """图 4　不确定性筛选的收益随 UV 信号类型和测量任务而变化。
+（a）同一张面部图像的实测 UV、预测不确定性（σ）和绝对重建误差。
+（b）左图为卟啉区（P）和 UV 斑区（D）的平均预测 σ。中图为 σ 与三个通道平均绝对像素误差的 Spearman 相关系数，先在每条记录的各区域内计算，再对记录取平均。右图为校准前（空心圆）和分割共形校准后（实心圆）满足联合覆盖要求的记录比例。对 P、D、其余有效皮肤区（O）和全脸有效区域（F），若每个非空区域内至少 95% 的实测通道强度落入相应区间，这条记录即达标。像素按其区域归属比例加权。虚线标示 95% 的记录达标这一目标。三个子图中的每条横线均连接同一模型的两个估计值。
+（c）各模型按全脸平均 σ 为记录排序，优先保留不确定性最低的记录。曲线表示相对于全部合格记录，全脸亮点计数平均绝对误差（MAE）的降幅。每类信号的曲线为五个模型的中位数，阴影覆盖最小值至最大值。虚线标出 80% 保留率。
+（d）在每种模型以同一规则保留的 80% 记录中，计算 P 和 D 区像素 MAE 的百分比降幅。正值表示误差低于全部合格记录的平均水平。误差线为配对自助法估计的 95% 置信区间。
+"""
 
 
 def build(output_dir):
-    """Render the accepted Figure 4."""
-    verify_inputs()
-    output_dir = Path(output_dir)
-    output_dir.mkdir(parents=True, exist_ok=True)
-    with mpl.rc_context():
-        return _render(output_dir)
-
-
-def _render(OUT):
-    VALUES = load_risk_values()
-    with (ASSETS / "Figure4_verified_data.csv").open(encoding="utf-8-sig", newline="") as stream:
-        records = list(csv.DictReader(stream))
-    with (ASSETS / "Table4A_group_distributions.json").open(encoding="utf8") as stream:
-        distributions = {(r["metric"], r["model"], r["region"]): r for r in json.load(stream)}
-
-    INK = "#202126"
-    GRID = "#E4E3E3"
-    REGIONS = REGION_ORDER[:3]
-    RAW, CAL = "Gaussian_1.96_sigma", "group_conformal_sigma"
-    mpl.rcParams.update({
-        "font.family": FONT, "font.size": 8, "pdf.fonttype": 42, "svg.fonttype": "none",
-        "axes.spines.top": False, "axes.spines.right": False, "axes.linewidth": .65,
-        "axes.labelcolor": INK, "axes.edgecolor": "#666970", "text.color": INK,
-        "xtick.color": INK, "ytick.color": INK,
-        "xtick.major.size": 2.6, "ytick.major.size": 2.6,
-        "xtick.major.width": .6, "ytick.major.width": .6, "legend.frameon": False,
-    })
-    WIDTH, HEIGHT = 8.5, 8.72
-    fig = plt.figure(figsize=(WIDTH, HEIGHT), facecolor="white")
-
-
-    def axat(x, y, width, height):
-        return fig.add_axes((x / WIDTH, 1 - (y + height) / HEIGHT, width / WIDTH, height / HEIGHT))
-
-
-    def label(x, y, text, **kwargs):
-        return fig.text(x / WIDTH, 1 - y / HEIGHT, text, va="center", **kwargs)
-
-
-    def heading(x, y, letter, title):
-        label(x, y, letter, fontsize=14, weight="bold")
-        label(x + .22, y, title, fontsize=11, weight="bold")
-
-
-    def lattice(ax, axis="both"):
-        ax.set_axisbelow(True)
-        ax.grid(axis=axis, color=GRID, lw=.5)
-        ax.tick_params(pad=2.5, labelsize=8)
-
-
-    def read(section, model, region, method):
-        row, = [r for r in records if
-                (r["table"], r["model"], r["region_or_task"], r["method"])
-                == (section, model, region, method)]
-        return np.array([float(row[k]) for k in ("estimate", "ci_low", "ci_high")])
-
-
-    heading(.10, .17, "a", "Measured UV, uncertainty and error")
-    images = [
-        ("measured_uv.png", "Measured UV"),
-        ("uncertainty.png", "Predicted σ"),
-        ("absolute_error.png", "Absolute UV error"),
-    ]
-    for i, (filename, title) in enumerate(images):
-        x = .12 + 1.42 * i
-        label(x + .685, .46, title, ha="center", fontsize=8)
-        ax = axat(x, .62, 1.37, 1.37)
-        ax.axis("off")
-        with Image.open(ASSETS / filename) as image:
-            ax.imshow(np.asarray(image), interpolation="none")
-    label(1.66, 2.16, "σ and error", fontsize=8, ha="right")
-    ax = axat(1.86, 2.12, 1.15, .075)
-    ax.imshow(np.linspace(0, 1, 256)[None, :], cmap="gray", vmin=0, vmax=1,
-              aspect="auto", extent=(0, .14, 0, 1))
-    ax.set_yticks([])
-    ax.set_xticks((0, .14), ["0", "≥0.14"])
-    ax.tick_params(axis="x", labelsize=8, length=1.5, pad=2)
-    for spine in ax.spines.values():
-        spine.set_visible(True)
-        spine.set_linewidth(.4)
-
-    heading(4.50, .17, "b", "Mean uncertainty by region")
-    table_regions = ("D", "P", "O")
-    table_names = {"UNet single": "Single U-Net", "UNet multi": "Multi U-Net",
-                   "UNet++": "U-Net++", "Swin": "Swin", "LDM": "LDM"}
-    sigma_table = {}
-    with (ASSETS / "Table4A.csv").open(encoding="utf-8-sig", newline="") as stream:
-        reader = csv.reader(stream)
-        assert next(reader) == ["Mean σ", *table_regions]
-        for name, *cells in reader:
-            if not name:
-                break
-            assert len(cells) == 3
-            for region, cell in zip(table_regions, cells):
-                sigma_table[table_names[name], region] = tuple(map(float, cell.split("±")))
-    assert len(sigma_table) == 15
-
-    ax_b = axat(4.95, .74, 3.35, 1.23)
-    lattice(ax_b, "y")
-    ax_b.set(ylim=(0, .125), yticks=[0, .04, .08, .12], xlim=(-.50, 4.50))
-    ax_b.set_yticklabels(["0", "0.04", "0.08", "0.12"])
-    ax_b.set_xticks(range(5), ["Single\nU-Net", "Multi\nU-Net", "U-Net++", "Swin", "LDM"])
-    ax_b.set_ylabel("Mean predicted σ", fontsize=8, labelpad=3)
-    ax_b.tick_params(axis="x", length=0, pad=4, labelsize=8)
-    for region, offset in zip(REGIONS, [-.24, 0, .24]):
-        means, sds = np.asarray([sigma_table[model, region] for model in MODEL_NAMES]).T
-        ax_b.bar(np.arange(5) + offset, means, width=.22, color=COLORS[region],
-                 linewidth=0, label=f"{region}  {NAMES[region]}", yerr=sds, zorder=3,
-                 error_kw={"ecolor": "#30343A", "elinewidth": .8, "capsize": 2, "capthick": .8})
-    ax_b.legend(loc="lower center", bbox_to_anchor=(.5, 1.05), ncol=3, fontsize=8,
-                handlelength=.9, handletextpad=.3, columnspacing=.65, borderaxespad=0)
-
-    heading(.10, 2.57, "c", "Within-face uncertainty–error correlation")
-    peak = max((np.asarray(distributions["rank_corr", model, region]["counts"])
-                / distributions["rank_corr", model, region]["n"] / .02).max()
-               for model in MODEL_NAMES for region in REGIONS)
-    for j, region in enumerate(REGIONS):
-        ax = axat(1.0 + 2.47 * j, 3.00, 2.29, 1.10)
-        ax.set(xlim=(-1, 1), ylim=(-.23, 4.96), xticks=(-1, 0, 1), yticks=np.arange(4, -1, -1))
-        ax.set_yticklabels(MODEL_NAMES if j == 0 else [""] * 5)
-        ax.tick_params(axis="y", length=0, pad=3, labelsize=8)
-        ax.tick_params(axis="x", pad=2, labelsize=8)
-        ax.spines["left"].set_visible(False)
-        ax.axvline(0, color="#aaa8a5", lw=.65, ls=(0, (2, 2)), zorder=0)
-        ax.set_title(f"{region}  {NAMES[region]}", fontsize=8.5, color=COLORS[region], weight="bold", pad=5)
-        for i, model in enumerate(MODEL_NAMES):
-            dist = distributions["rank_corr", model, region]
-            edges, counts = np.asarray(dist["edges"]), np.asarray(dist["counts"])
-            density = counts / np.diff(edges) / dist["n"]
-            assert counts.sum() == dist["n"] and abs(np.diff(edges).mean() - .02) < 1e-9
-            y = 4 - i
-            heights = np.r_[density, density[-1]] * .76 / peak
-            ax.hlines(y, -1, 1, color="#cfcecc", lw=.4, zorder=0)
-            ax.fill_between(edges, y, y + heights, step="post", color=COLORS[region], alpha=.55, lw=0)
-            ax.step(edges, y + heights, where="post", color=COLORS[region], lw=.7)
-            ax.vlines(dist["q50"], y, y + .12, color="white", lw=.8)
-            ax.plot(dist["mean"], y, marker="o", ms=3.1, color=INK, mec="white", mew=.3, zorder=3)
-    label(4.60, 4.36, "Within-image Spearman ρ", ha="center", fontsize=8)
-    label(8.28, 2.57, "●  Mean", ha="right", fontsize=8)
-
-    heading(.10, 4.72, "d", "Coverage and interval width before and after calibration")
-    method_legend = [
-        Line2D([], [], ls="", marker="o", mec="#41444b", mfc=fill, ms=4.5, label=title)
-        for title, fill in [("Original", "white"), ("Conformal", "#41444b")]]
-    fig.legend(handles=method_legend, loc="center right", bbox_to_anchor=(8.29 / WIDTH, 1 - 4.99 / HEIGHT),
-               ncol=2, fontsize=8, handlelength=.75, columnspacing=1.2, handletextpad=.35, borderpad=0)
-    facets = [("P", "4B.1", 1.0), ("D", "4B.1", 2.84),
-              ("P", "4B.2", 4.72), ("D", "4B.2", 6.56)]
-    for column, (region, section, left) in enumerate(facets):
-        ax = axat(left, 5.40, 1.70, 1.0)
-        lattice(ax, "x")
-        ax.spines["left"].set_visible(False)
-        ax.set(ylim=(4.46, -.49), yticks=range(5))
-        ax.set_yticklabels(MODEL_NAMES if column == 0 else [""] * 5)
-        ax.tick_params(axis="y", length=0, pad=3, labelsize=8)
-        ax.set_title(f"{region}  {NAMES[region]}", color=COLORS[region], weight="bold", fontsize=8.5, pad=5)
-        coverage = section == "4B.1"
-        if coverage:
-            ax.set(xlim=(74, 102), xticks=(75, 85, 95, 100))
-            ax.axvline(95, color="#777a80", lw=.75, ls=(0, (3, 2)))
-        else:
-            ax.set(xlim=(0, 1.35), xticks=(0, .4, .8, 1.2), xticklabels=["0", "0.4", "0.8", "1.2"])
-        for i, model in enumerate(MODEL_NAMES):
-            means = [read(section, model, region, method)[0] * (100 if coverage else 1) for method in (RAW, CAL)]
-            ax.plot(means, [i, i], color=COLORS[region], alpha=.8, lw=1.0)
-            for value, fill in zip(means, ("white", COLORS[region])):
-                ax.plot(value, i, marker=REGION_MARKERS[region], ls="", mfc=fill,
-                        mec=COLORS[region], mew=.9, ms=4.4)
-    label(2.77, 6.66, "Pixel-component coverage (%)", ha="center", fontsize=8)
-    label(6.49, 6.66, "Unclipped width (encoded intensity)", ha="center", fontsize=8)
-
-    heading(.10, 7.01, "e", "Risk across four retention levels")
-    model_legend = [Line2D([], [], color=color, marker=marker, lw=1.1, ms=4.0, label=model)
-                    for color, marker, model in zip(MODEL_COLORS, MARKERS, MODEL_NAMES)]
-    fig.legend(handles=model_legend, loc="center", bbox_to_anchor=(4.42 / WIDTH, 1 - 7.30 / HEIGHT),
-               ncol=5, fontsize=8, columnspacing=1.6, handlelength=1.4, handletextpad=.4, borderpad=0)
-    risk_titles = ("P · intensity", "D · intensity", "P · count", "D · count")
-    risk_ticks = ((.08, .10, .12), (.04, .05, .06), (300, 400, 500, 600), (60, 90, 120, 150))
-    risk_limits = ((.077, .124), (.032, .063), (260, 615), (46, 154))
-    for i, (task, title) in enumerate(zip(("P", "D", "P_count", "D_count"), risk_titles)):
-        ax = axat((.58, 2.57, 4.74, 6.66)[i], 7.71, (1.68, 1.61, 1.60, 1.60)[i], .63)
-        lattice(ax, "y")
-        ax.set(xlim=(47, 103), xticks=RETAINED, ylim=risk_limits[i], yticks=risk_ticks[i])
-        for model, color, marker in zip(MODELS, MODEL_COLORS, MARKERS):
-            estimates = [VALUES["selective_risk_fixed_EVAL_order", task, "mean_absolute_error",
-                                f"mean_sigma_keep_{retention / 100:.1f}", model] for retention in RETAINED]
-            mean, low, high = np.asarray(estimates).T
-            ax.errorbar(RETAINED, mean, yerr=[mean - low, high - mean], color=color, marker=marker,
-                        markeredgecolor="white", markeredgewidth=.35, ms=4.0,
-                        linewidth=1.15, elinewidth=.7, capsize=1.5, zorder=2)
-        ax.set_title(title, loc="left", fontsize=8.5, weight="bold", pad=5)
-        if i in (0, 2):
-            ax.set_ylabel("Regional L1" if i == 0 else "Count MAE", fontsize=8, labelpad=3)
-    label(4.42, 8.59, "Evaluation groups retained (%)", ha="center", fontsize=8)
-
-    fig.canvas.draw()
-    for text in fig.findobj(mpl.text.Text):
-        if text.get_visible() and text.get_text():
-            assert text.get_fontsize() >= 8, (text.get_text(), text.get_fontsize())
-    for extension in ("pdf", "svg", "png"):
-        fig.savefig(OUT / f"Figure4.{extension}", dpi=400, facecolor="white")
-    plt.close(fig)
-    with Image.open(OUT / "Figure4.png") as image:
-        image.thumbnail((1700, 1800), Image.Resampling.LANCZOS)
-        image.save(OUT / "Figure4_preview.png")
-
-    caption_en = """Figure 4. Predictive uncertainty and calibration of UV reconstruction from RGB.
-    (a) Measured UV, predicted uncertainty (σ) and absolute reconstruction error from the same calibration record. Black rectangles conceal the eyes.
-    (b) Mean predicted σ in porphyrin regions (P), UV spots (D) and other valid skin (O) for Single-target U-Net, Multi-target U-Net, U-Net++, Swin Transformer and the latent diffusion model (LDM). Bars show regional means and error bars show one standard deviation across records.
-    (c) Distributions of within-image Spearman correlations between predicted σ and absolute pixel error. Each ridge represents one model and region. Dark points mark means.
-    (d) Pixel-component coverage and unclipped interval width in P and D before calibration (open symbols) and after σ-scaled conformal calibration (filled symbols). The dashed lines mark 95% nominal coverage.
-    (e) Regional intensity L1 and count mean absolute error at four uncertainty-based sample-retention levels. Points and error bars show mean error and bootstrap 95% confidence intervals. Lower retention keeps records with lower mean predicted uncertainty."""
-    caption_cn = """图4 从 RGB 重建 UV 的预测不确定性与校准。
-    （a）同一条校准记录的实测 UV、预测不确定性（σ）及重建绝对误差，眼部用黑框遮挡。
-    （b）单目标 U-Net、多目标 U-Net、U-Net++、Swin Transformer 与潜在扩散模型（LDM）在卟啉区（P）、UV 斑区（D）和其余有效皮肤（O）的平均预测 σ。柱高为区域平均值，误差线为记录间的一个标准差。
-    （c）各模型在每个区域内，逐图计算的预测 σ 与像素绝对误差之间的 Spearman 相关系数分布。深色点标示均值。
-    （d）P 和 D 区内校准前（空心符号）与按 σ 缩放的共形校准后（实心符号）的像素通道分量覆盖率及未截断区间宽度。虚线标示 95% 名义覆盖率。
-    （e）按预测不确定性保留不同样本比例时的区域强度 L1 与计数平均绝对误差。点及误差线分别表示平均误差和自助法 95% 置信区间。较低保留率对应保留平均预测不确定性较低的记录。"""
-    (OUT / "Figure4_caption_EN.txt").write_text(caption_en.replace("\n    ", "\n") + "\n", encoding="utf8")
-    (OUT / "Figure4_caption_CN.txt").write_text(caption_cn.replace("\n    ", "\n") + "\n", encoding="utf8")
-    return [OUT / name for name in ("Figure4.pdf", "Figure4.svg", "Figure4.png",
-            "Figure4_preview.png", "Figure4_caption_EN.txt", "Figure4_caption_CN.txt")]
+    out = Path(output_dir)
+    out.mkdir(parents=True, exist_ok=True)
+    counts, intensity = estimates(INPUT / "uncertainty_screening.csv")
+    regional, joint = assessment_estimates(INPUT / "regional_assessment.csv")
+    with plt.rc_context(RC):
+        fig = plt.figure(figsize=(8.5, 9))
+        case_images(fig, INPUT)
+        assess_uncertainty(fig, regional, joint)
+        signal_key(fig, 296, 421)
+        count_axis = counting(fig, counts)
+        intensity_axis = local_intensity(fig, intensity)
+        for ax in (count_axis, intensity_axis):
+            bounds = ax.get_position()
+            ax.xaxis.set_label_coords(bounds.x0 + bounds.width / 2, 1 - 616 / HEIGHT,
+                                      transform=fig.transFigure)
+        fig.savefig(out / "Figure4.pdf", dpi=350,
+                    metadata={"Title": "The benefit of uncertainty screening varies by UV signal and measurement task"})
+        fig.savefig(out / "Figure4.svg", dpi=350)
+        fig.savefig(out / "Figure4.png", dpi=350)
+        plt.close(fig)
+    with Image.open(out / "Figure4.png") as preview:
+        preview.thumbnail((1190, 1260), Image.Resampling.LANCZOS)
+        preview.save(out / "Figure4_preview.png")
+    (out / "Figure4_caption_EN.txt").write_text(CAPTION_EN, encoding="utf8")
+    (out / "Figure4_caption_CN.txt").write_text(CAPTION_CN, encoding="utf8")
+    return out / "Figure4.pdf"

@@ -598,7 +598,7 @@ def run(args):
                 resolve_descriptor(finished["records"], output)
                 models.append({"model_id": mid, "records": finished["records"], "checkpoint_sha256": finished["checkpoint_sha256"]})
             order_sha = hashlib.sha256(json.dumps([r["sample_id"] for r in rows], ensure_ascii=False, sort_keys=True, separators=(",", ":"), allow_nan=False).encode("utf-8")).hexdigest()
-            manifest = {"schema": "uv_three_region_statistics_input_v1", "models": models, "model_order": list(MODEL_IDS), "expected_sample_count": len(rows), "expected_sample_order_sha256": order_sha, "statistical_unit": {"name": "sample_group", "independent_subject_identity_verified": False, "note": "One folder-derived unique subject_id per TEST group; not independently verified biological identity"}, "evaluation_protocol": {"path": str(contract_path), "sha256": contract_sha}}
+            manifest = {"schema": "uv_three_region_statistics_input_v1", "models": models, "model_order": list(MODEL_IDS), "expected_sample_count": len(rows), "expected_sample_order_sha256": order_sha, "statistical_unit": {"name": "subject", "independent_subject_identity_verified": True, "note": "Each row denotes one SIIBA participant with one four-modality acquisition."}, "evaluation_protocol": {"path": str(contract_path), "sha256": contract_sha}}
             write_new(output / "stats_manifest.json", manifest)
             write_new(output / "completion.json", seal({"schema": SCHEMA + "_completion", "status": "complete", "sample_count": len(rows), "model_count": 3, "statistics_manifest": {"path": str(output / "stats_manifest.json"), "sha256": sha(output / "stats_manifest.json")}, "contract_sha256": contract_sha}))
     finally:

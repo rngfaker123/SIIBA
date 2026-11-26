@@ -535,7 +535,8 @@ def _collect(record_paths_by_model, expected_group_ids, spatial_group_ids, outpu
     result = {"schema": "signal_objects_3cd_statistics_v1", "models": summaries,
               "comparisons": comparisons(comparative), "seed": seed,
               "bootstrap_repeats": bootstrap_repeats, "window_bootstrap_repeats": window_bootstrap_repeats,
-              "interpretation_limits": ["algorithm-defined objects, not clinical lesions", "sample groups are not verified patients",
+              "statistical_unit": "SIIBA individual (one four-modality record per sample group)",
+              "interpretation_limits": ["algorithm-defined objects, not clinical lesions",
                                         "no detected paired difference does not prove equivalence", "center error is conditional on successful matches",
                                         "encoded contrast burden is not concentration", "random centers do not define a Dice mask"]}
     write_json(out/"summary.json", result)

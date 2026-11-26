@@ -17,7 +17,7 @@ All five use a global batch of 16 and retain the final two real training samples
 The CPU smoke test ran on Linux with Python 3.8.12, PyTorch 2.4.1+cu124, NumPy 1.21.2 and Pillow 8.2.0. GPU training requires CUDA and NCCL. The historical model-source checks hash file bytes. Preserve LF line endings in checkout.
 
 - Mount the image root at `/study/images`. Each `*_path` in the private manifest locates the corresponding RGB image in that tree.
-- Supply `/study/siiba/data_protocol/dataset_clean_v1.0_20261013/manifest_frozen.csv`. The study trainers verify its SHA-256, 76,642 TRAIN groups and 10,948 VAL groups. Required fields include `sample_id`, `subject_id`, `split_group_id`, `split`, `eligible_primary`, `source_width`, `source_height`, and the path and SHA-256 for each of `rgb`, `uv`, `plh` and `plv`.
+- Supply `/study/siiba/data_protocol/dataset_clean_v1.0_20261013/manifest_frozen.csv`. The study trainers verify its SHA-256, 76,642 training records and 10,948 validation records. Each record contains one individual’s four paired images. Required fields include `sample_id`, `subject_id`, `split_group_id`, `split`, `eligible_primary`, `source_width`, `source_height`, and the path and SHA-256 for each of `rgb`, `uv`, `plh` and `plv`.
 - For U-Net++, Swin and LDM, mount the original private reference directory specified in the config. It supplies the original `protocol.json`, `protocol_digest.json`, `train_manifest.json`, `val_manifest.json` and 20 files named `orders/epoch_NNN.json`. Preserve file bytes. The hash checks bind the actual source cohort, order and split identities.
 - For LDM phase C, supply the selected AE and denoiser checkpoints, their LAST checkpoints, the two training summaries, the original protocols and split manifests, and the TRAIN posterior latent statistics. Each supplied sigma config identifies the frozen asset paths and hashes. A fresh generator run needs a fresh sigma configuration from `sigma_gate.py`.
 
@@ -73,7 +73,7 @@ Pass `--resume` to the train command to restore a checkpoint created by that sam
 
 ## LDM generator and new sigma configuration
 
-For each target, run AE training, review the preselected 24 validation groups, compute TRAIN posterior-mean latent statistics, then train the v-prediction denoiser. Both generator stages use the assignment file generated for their stage and visible devices. This example starts a fresh two-rank PLV run.
+For each target, run AE training, review the preselected 24 validation individuals, compute TRAIN posterior-mean latent statistics, then train the v-prediction denoiser. Both generator stages use the assignment file generated for their stage and visible devices. This example starts a fresh two-rank PLV run.
 
 ```bash
 R=research/training/run.py

@@ -3,6 +3,7 @@ from pathlib import Path
 from .input_paths import INPUT_ROOT
 import hashlib
 import json
+from shutil import copyfile
 import re
 
 import matplotlib
@@ -15,10 +16,8 @@ from matplotlib.transforms import Bbox
 import numpy as np
 import pandas as pd
 from PIL import Image
-try:
-    from . import style
-except ImportError:
-    import style
+from . import style, icc_panel
+from .reconstruction_axes import regional_errors, spatial_matching
 
 PROJECT_ROOT = Path(__file__).resolve().parents[1]
 INPUT = INPUT_ROOT / 'figure3'
@@ -32,12 +31,36 @@ WRAPPED_NAMES = [name.replace('target U-Net', 'target\nU-Net')
                  .replace('Swin Transformer', 'Swin\nTransformer')
                  .replace('Latent diffusion model', 'Latent\ndiffusion model')
                  for name in MODEL_NAMES]
+MODEL_TICK_LABELS = ('Single-\ntarget\nU-Net', 'Multi-\ntarget\nU-Net', 'U-Net++',
+                     'Swin\nTransformer', 'Latent\ndiffusion\nmodel')
 REGIONS = list(style.REGION_ORDER)
 COLORS = [style.REGION_COLORS[r] for r in REGIONS]
-MODEL_MARKERS = list(style.MODEL_MARKERS)
 TARGETS = list(style.TARGET_ORDER)
 TARGET_COLORS = ['#414953', '#B77B64', '#79668F']
 INK, GRID = '#20252A', '#E4E7E9'
+
+class Panel:
+    """Position an independently sized panel on the two-page figure canvas."""
+    def __init__(self, figure, top, height, total):
+        self.figure = figure
+        self.top = top
+        self.height = height
+        self.total = total
+
+    def xy(self, x, y):
+        return (x, 1 - (self.top + (1 - y) * self.height) / self.total)
+
+    def add_axes(self, box):
+        x, y, width, height = box
+        return self.figure.add_axes((*self.xy(x, y), width, height * self.height / self.total))
+
+    def text(self, x, y, *args, **kwargs):
+        return self.figure.text(*self.xy(x, y), *args, **kwargs)
+
+    def legend(self, **kwargs):
+        x, y, w, h = kwargs.pop("bbox_to_anchor")
+        return self.figure.legend(bbox_to_anchor=(*self.xy(x, y), w, h * self.height / self.total), **kwargs)
+
 
 def _build(output_dir):
     OUT = Path(output_dir).resolve()
@@ -55,11 +78,13 @@ def _build(output_dir):
         assert f"{row['mean']:.3f} ± {row['sd']:.3f}" == reference.at[index,'L1_mean_SD']
     pairs = pd.read_csv(INPUT/'paired_full_face.csv',float_precision='round_trip').set_index(['model','PL_target'])
     shift = pd.read_csv(INPUT/'spatial_shift.csv',float_precision='round_trip')
-    assert (len(a),len(pairs),len(shift)) == (52,8,75)
+    assert set(a.index) == {(model,target,region) for model in KEYS for target in TARGETS for region in REGIONS}
+    assert pairs.index.is_unique and set(pairs.index) == {(model,target) for model in PAIR_TABLE_MODELS for target in TARGETS[1:]}
+    assert len(shift) == 75
     C = pd.read_csv(INPUT/'Table3C.csv')
     D = pd.read_csv(INPUT/'Table3D.csv')
     B = pd.read_csv(INPUT/'Table3B.csv',na_values=['TBD']).set_index(['Model','Anatomical region'])
-    assert list(B.count().values)==[30]*3+[30]*3+[18]*3
+    assert B.shape == (30, 9) and B.index.is_unique and B.notna().all().all()
 
     plt.rcParams.update({'font.family':style.FONT,'font.size':10,'text.color':INK,
         'axes.labelcolor':INK,'axes.edgecolor':'#737A80','xtick.color':INK,'ytick.color':INK,
@@ -69,12 +94,9 @@ def _build(output_dir):
         'savefig.facecolor':'white'})
     row_step = .85
     crop_header_space = .19
-    icc_height = 1.30
-    icc_row_step = icc_height + .12
-    icc_extra_height = 3 * (icc_row_step - .82)
-    slanted_tick_space = .62
-    shift_title_space = .20
-    W, H = 8.5, 12.6 + 2 * row_step + crop_header_space + icc_extra_height + 1.01 + 3*slanted_tick_space + shift_title_space
+    W, page_height = 8.5, 9.0
+    second_height = 674 / 72
+    H = page_height + second_height
     fig = plt.figure(figsize=(W,H),facecolor='white')
     section_offset = 0.
 
@@ -82,12 +104,12 @@ def _build(output_dir):
         return fig.text(x/W,1-(section_offset+y)/H,s,va='center',**kw)
 
     def heading(y,letter,s):
-        text(.10,y,letter,fontsize=16,weight='bold')
-        text(.41,y,s,fontsize=13.5,weight='bold')
+        text(.10,y,letter,fontsize=14,weight='bold')
+        text(.41,y,s,fontsize=11,weight='bold')
 
     def axis(x,top,w,h,grid='y'):
         ax = fig.add_axes([x/W,1-(section_offset+top+h)/H,w/W,h/H])
-        ax.tick_params(pad=2,labelsize=10)
+        ax.tick_params(pad=2,labelsize=9.5)
         ax.set_axisbelow(True)
         if grid:
             ax.grid(axis=grid,color=GRID,lw=.55)
@@ -108,13 +130,13 @@ def _build(output_dir):
             ncol=ncol or len(labels),frameon=False,fontsize=size,handletextpad=.4,
             columnspacing=.95,handlelength=1.05,borderaxespad=0)
 
-    def slant_model_names(ax):
-        for tick in ax.get_xticklabels():
-            tick.set(rotation=55, ha='right', va='top', rotation_mode='anchor')
-        ax.tick_params(axis='x', pad=4)
+    def horizontal_model_names(ax, centres):
+        ax.set_xticks(centres, MODEL_TICK_LABELS, ha='center', va='top',
+                      multialignment='center', rotation=0, linespacing=1.22)
+        ax.tick_params(axis='x', labelsize=9.5, pad=3, length=2.4)
 
-    def missing(ax,j):
-        ax.text(j,.05,'—',transform=ax.get_xaxis_transform(),ha='center',fontsize=10)
+    def panel(top, height):
+        return Panel(fig, section_offset * 72 + top, height, H * 72)
 
     # Fixed, audited ROI.
     heading(.16,'a','Reconstruction of UV, PLH and PLV in the same nasal region')
@@ -148,44 +170,20 @@ def _build(output_dir):
         text(.30,top+.395,target,ha='center',fontsize=11,weight='bold')
         for j,name in enumerate(columns):
             ax = axis(.64+j*1.31,top,1.10,.79,grid=None)
-            ax.imshow(images[target, name].transpose(1,2,0),interpolation='nearest')
+            ax.imshow(images[target, name].transpose(1,2,0),
+                      interpolation='none', resample=False)
             ax.set_axis_off()
 
-    section_offset = 2 * row_step + crop_header_space
-    heading(1.63,'b','Regional reconstruction error')
-    region_legend(1.63,REGIONS,x=3.91)
-    for ti,target in enumerate(TARGETS):
-        ax=axis(.61+ti*2.72,2.00,2.19,.76)
-        title(ax,'RGB → '+target)
-        maximum,unit=(.16,.04) if ti==0 else (.032,.008)
-        for j,key in enumerate(KEYS):
-            if (key,target,'F') not in a.index:
-                missing(ax,j)
-                continue
-            for ri,region in enumerate(REGIONS):
-                q=a.loc[(key,target,region)]
-                assert 0<=q['mean']-q['sd'] and q['mean']+q['sd']<maximum
-                point = style.region_line_style(region, scale=1.25)
-                point['ls'] = 'none'
-                ax.errorbar(j+(ri-1.5)*.19,q['mean'],yerr=q['sd'],fmt='',
-                    **point,elinewidth=.7,capsize=1.4,capthick=.65,zorder=3)
-        ax.set(xlim=(-.5,4.5),ylim=(0,maximum),yticks=np.arange(5)*unit,
-            xticks=range(5),xticklabels=WRAPPED_NAMES)
-        slant_model_names(ax)
-        ax.yaxis.set_major_formatter(FormatStrFormatter('%.2f' if ti==0 else '%.3f'))
-        if ti==0:
-            ax.set_ylabel('L1 error',labelpad=3)
+    heading(3.56,'b','Regional reconstruction error')
+    region_legend(3.56,REGIONS,x=3.91)
+    regional_errors(panel(268, 166), a)
 
-    section_offset += .12 + slanted_tick_space
-    heading(3.17,'c','Paired full-face reconstruction error')
-    legend(3.17,['UV','UV − PL','PLH','PLV'],[TARGET_COLORS[0],'#CED4D8',*TARGET_COLORS[1:]],['s']*4,x=5.02)
+    heading(6.28,'c','Paired full-face reconstruction error')
+    legend(6.28,['UV','UV − PL','PLH','PLV'],[TARGET_COLORS[0],'#CED4D8',*TARGET_COLORS[1:]],['s']*4,x=5.02)
     for ti,target in enumerate(TARGETS[1:]):
-        ax=axis(.60+ti*4.02,3.60,3.63,.62)
+        ax=axis(.60+ti*4.02,6.74,3.63,1.52)
         title(ax,'RGB → '+target+' vs RGB → UV')
         for j,model in enumerate(PAIR_TABLE_MODELS):
-            if (model,target) not in pairs.index:
-                missing(ax,j)
-                continue
             q=pairs.loc[(model,target)]
             uv,delta=q.UV_reference_mean,q.mean_UV_minus_PL
             pl=a.loc[(KEYS[j],target,'F'),'mean']
@@ -196,80 +194,24 @@ def _build(output_dir):
             ax.bar(j+.25,pl,width=.18,color=TARGET_COLORS[ti+1],zorder=3)
             ax.plot([j-.16,j-.09],[uv,uv],color='#7C858B',lw=.6)
             ax.plot([j+.09,j+.16],[pl,pl],color='#7C858B',lw=.6)
-        ax.set(xlim=(-.5,4.5),ylim=(0,.07),yticks=[0,.02,.04,.06],xticks=range(5),xticklabels=WRAPPED_NAMES)
-        slant_model_names(ax)
+        ax.set(xlim=(-.5,4.5),ylim=(0,.07),yticks=[0,.02,.04,.06])
+        horizontal_model_names(ax, range(5))
         if ti==0:
             ax.set_ylabel('L1 error',labelpad=3)
 
-    section_offset += .21 + slanted_tick_space
-    # Split in the blank space between panels c and d at the same native scale.
-    page_break_y = section_offset + 4.44
-    heading(4.59,'d','Agreement in regional mean colour intensity')
-    legend(4.96,MODEL_NAMES,['#50585E']*5,MODEL_MARKERS,x=.36,marker_size=8.5)
-    areas=['Forehead','Image-left cheek','Image-right cheek','Nose','Chin','Full valid face (F)']
-    area_labels=['Forehead','Image-left cheek','Image-right cheek','Nose','Chin','Full face']
-    arch=['Single-target U-Net','Multi-target U-Net','U-Net++','Swin','LDM']
-    counts=[]
-    for ri,(ch,name,color) in enumerate(zip('RGB',['Red','Green','Blue'],['#A14A59','#52775F','#416FA3'])):
-        y=5.34+ri*icc_row_step
-        text(.11,y+icc_height/2,name,rotation=90,weight='bold',fontsize=10.5,ha='center',color=color)
-        for ti,target in enumerate(TARGETS):
-            ax=axis(1.48+ti*2.34,y,2.02,icc_height,grid='x')
-            limits = [(.285,1.014), (.909,1.005), (.85,1.007)][ti]
-            ax.set(xlim=limits,ylim=(-.60,5.60))
-            for band in (0,2,4):
-                ax.axhspan(band-.50,band+.50,color='#F5F6F7',lw=0,zorder=0)
-            if ri==0:
-                title(ax,'RGB → '+target)
-            series=B[target+'_'+ch].unstack(level='Model').loc[areas,arch]
-            count=0
-            for i,(_,row) in enumerate(series.iterrows()):
-                vals=row.to_numpy(dtype=float)
-                yy=5-i
-                ax.plot([np.nanmin(vals),np.nanmax(vals)],[yy,yy],lw=.7,color=color,alpha=.5)
-                # Place nearby symbols vertically in print points; x always remains the measured ICC.
-                present = np.flatnonzero(np.isfinite(vals))
-                order = present[np.argsort(vals[present], kind='stable')]
-                x_points = vals * (2.02 * 72 / (limits[1] - limits[0]))
-                offsets = {}
-                clearance = 7.3
-                for j in order:
-                    candidates = [0.]
-                    neighbours = []
-                    for k, prior_y in offsets.items():
-                        dx = abs(x_points[j] - x_points[k])
-                        if dx < clearance:
-                            gap = np.sqrt(clearance**2 - dx**2)
-                            candidates.extend((prior_y-gap, prior_y+gap))
-                            neighbours.append((dx, prior_y))
-                    offsets[j] = min((yoff for yoff in candidates if all(
-                        np.hypot(dx, yoff-prior_y) >= clearance-1e-8
-                        for dx, prior_y in neighbours)), key=abs)
-                centre = (min(offsets.values()) + max(offsets.values())) / 2
-                for j, offset in offsets.items():
-                    dy = (offset-centre) * 6.20 / (icc_height*72)
-                    ax.scatter(vals[j], yy+dy, marker=MODEL_MARKERS[j], s=43,
-                               color=color, edgecolor='white', linewidths=.45, zorder=3)
-                    count += 1
-            counts.append(count)
-            ax.set(yticks=range(6),yticklabels=area_labels[::-1] if ti==0 else [],
-                xticks=[[.3,.5,.7,.9,1.], [.92,.94,.96,.98,1.], [.85,.9,.95,1.]][ti])
-            ax.tick_params(axis='x',labelbottom=(ri==2),length=2 if ri==2 else 0)
-            ax.tick_params(axis='y',length=0,pad=3,labelsize=10)
-            ax.spines['left'].set_visible(False)
-            if ri==2:
-                ax.set_xlabel('ICC(A,1)',labelpad=3)
-    assert counts==[30,30,18]*3
+    # Page 2 uses its own top-origin coordinates, with room below for the paper caption.
+    page_one = [artist for artist in fig.get_children() if artist is not fig.patch]
+    section_offset = page_height
+    icc_panel.draw(panel(0, icc_panel.HEIGHT), INPUT / "Table3B.csv")
 
-    section_offset += icc_extra_height + .28
-    heading(8.02,'e','UV counts, area and local detection')
-    region_legend(8.02,REGIONS[:2],x=5.62)
+    heading(358.36/72,'e','UV counts, area and local detection')
+    region_legend(358.36/72,REGIONS[:2],x=5.62)
     ctitles=['Count MAE','Count ICC','Area MAE\n(pp)','Area ICC','Local\nAUROC','Local\nPR-AUC']
     limits=[(-20,630),(-.03,1.),(-.08,2.55),(-.03,1.),(.49,.82),(.48,.92)]
     ticks=[[0,300,600],[0,.5,1],[0,1,2],[0,.5,1],[.5,.65,.8],[.5,.7,.9]]
     plotted=0
     for i,(name,lim,xt) in enumerate(zip(ctitles,limits,ticks)):
-        ax=axis(1.58+i*1.14,8.55,.90,.85,grid='x')
+        ax=axis(1.58+i*1.14,387.74/72,.90,.73,grid='x')
         ax.set_title(name,fontsize=10,weight='bold',pad=5)
         for si,signal in enumerate('PD'):
             row=C.loc[C.iloc[:,0]==signal].iloc[i]
@@ -287,37 +229,14 @@ def _build(output_dir):
         ax.spines['left'].set_visible(False)
     assert plotted==60
 
-    section_offset += .30
-    heading(9.47,'f','Spatial matching of UV objects')
-    region_legend(9.47,REGIONS[:2],x=5.62)
-    dtitles=['Mask Dice','Precision','Recall','F1','Centre error (px)','Matched groups (k)']
-    for i,name in enumerate(dtitles):
-        ax=axis(.60+(i%3)*2.63,9.84 if i<3 else 10.58,2.25,.37)
-        title(ax,name)
-        for si,signal in enumerate('PD'):
-            sub=D[(D.iloc[:,0]==signal)&(D.iloc[:,2]!='端点有效组数 N')]
-            assert len(sub)==6
-            vals=np.array([float(str(sub.iloc[i][m]).split()[0]) for m in CN])
-            if i==5:
-                vals/=1000
-            ax.plot(range(5),vals,**style.region_line_style(signal, scale=1.25))
-        ax.set(xlim=(-.24,4.24),xticks=range(5),xticklabels=WRAPPED_NAMES)
-        if i<3:
-            ax.tick_params(labelbottom=False)
-        else:
-            slant_model_names(ax)
-        if i<4:
-            ax.set(ylim=(0,.51),yticks=[0,.25,.5])
-        elif i==4:
-            ax.set(ylim=(2.,3.12),yticks=[2.,2.5,3.])
-        else:
-            ax.set(ylim=(0,23),yticks=[0,10,20])
+    heading(462.74/72,'f','Spatial matching of UV objects')
+    region_legend(462.74/72,REGIONS[:2],x=5.62)
+    spatial_matching(panel(469, 127), D)
 
-    section_offset += .10 + slanted_tick_space
-    heading(11.36,'g','Sensitivity to spatial shifts')
-    region_legend(11.36,REGIONS[:3],x=4.15)
+    heading(594.8/72,'g','Sensitivity to spatial shifts')
+    region_legend(594.8/72,REGIONS[:3],x=4.15)
     for j,key in enumerate(KEYS):
-        ax=axis(.60+j*1.59,11.75+shift_title_space,1.35,.42)
+        ax=axis(.60+j*1.59,625.76/72,1.35,.31)
         title(ax,WRAPPED_NAMES[j])
         for ri,region in enumerate(REGIONS[:3]):
             q=shift[(shift.model==key)&(shift.region==region)].sort_values('shift_px')
@@ -329,40 +248,49 @@ def _build(output_dir):
             ax.set_ylabel('ΔL1 (%)',labelpad=3)
         else:
             ax.tick_params(labelleft=False)
-    text(4.48,12.44+shift_title_space,'Predicted UV displacement (px)',ha='center',fontsize=10.5)
+    text(4.48,666.67/72,'Predicted UV displacement (px)',ha='center',fontsize=10.5)
 
     for suffix in ['pdf','svg','png']:
-        fig.savefig(OUT/('Figure3.'+suffix),dpi=350)
+        fig.savefig(OUT/('Figure3.'+suffix), dpi=350, pad_inches=0)
+    page_two = [artist for artist in fig.get_children()
+                if artist is not fig.patch and artist not in page_one]
     with PdfPages(OUT/'Figure3_two_pages.pdf') as pages:
-        for bottom, top in [(H-page_break_y, H), (0, H-page_break_y)]:
+        for hidden, bottom, top in [(page_two, second_height, H), (page_one, 0, second_height)]:
+            for artist in hidden:
+                artist.set_visible(False)
             pages.savefig(fig, bbox_inches=Bbox.from_extents(0, bottom, W, top),
-                          pad_inches=0)
+                          dpi=350, pad_inches=0)
+            for artist in hidden:
+                artist.set_visible(True)
     plt.close(fig)
     with Image.open(OUT/'Figure3.png') as im:
         im.thumbnail((1800,2668),Image.Resampling.LANCZOS)
         im.save(OUT/'Figure3_preview.png')
-    provenance['numeric_counts']={'3A_L1':52,'full_face_paired_differences':8,'3B_ICC':234,'3C':60,'3D':60,'spatial_shift':75}
+    provenance['numeric_counts']={'3A_L1':len(a),'full_face_paired_differences':len(pairs),'3B_ICC':int(B.size),'3C':60,'3D':60,'spatial_shift':len(shift)}
+    assert provenance['numeric_counts'] == manifest['numeric_counts']
     provenance['polarized_crops'] = pl_info
     (OUT/'Figure3_ROI_provenance.json').write_text(json.dumps(provenance,ensure_ascii=False,indent=2),encoding='utf8')
 
-    caption_en='''Figure 3. Accuracy of UV and polarized image reconstruction from RGB.
-(a) Matched nasal crops from one held-out capture. Rows show UV-excited fluorescence (UV), parallel-polarized light (PLH) and cross-polarized light (PLV). The first column shows the measured target (Ground truth). The next five columns show reconstructions from the same RGB image by Single-target U-Net, Multi-target U-Net, U-Net++, Swin Transformer and Latent diffusion model, respectively.
-(b) Regional reconstruction error for each model and target modality. Points show mean absolute error (L1) between reconstructed and measured images. Error bars show one standard deviation across captures. P denotes the porphyrin-signal region, D the UV-spot region, O the remaining valid skin and F the full valid face.
-(c) Full-face L1 for UV versus PLH (left) and UV versus PLV (right). For each model, the grey segment shows the mean paired difference in L1, calculated as UV minus the corresponding polarized target.
-(d) Agreement between reconstructed and measured mean red, green and blue intensities in each anatomical region and across the full face. Values of the absolute-agreement intraclass correlation coefficient, ICC(A,1), closer to 1 indicate greater agreement. Symbols identify the models. Each horizontal line spans the lowest to highest model estimate for that region.
-(e) Porphyrin and UV-spot counts, area fractions and local detection. Mean absolute error (MAE) and ICC quantify error and agreement in counts and area fractions. Area-fraction MAE is expressed in percentage points. AUROC and PR-AUC assess detection of signal presence in 64 × 64-pixel windows.
-(f) Spatial agreement of reconstructed and measured UV signals. Dice measures overlap of the signal masks. Individual objects are matched within a 5-pixel centroid tolerance. The plots report precision, recall, F1, distance between matched centroids and the number of captures with at least one match (in thousands).
-(g) The reconstructed UV image was shifted by 0, 1, 2, 3 or 5 pixels while the measured UV image and region masks were held fixed. Curves show the percentage change in mean L1 within P, D and O relative to the unshifted reconstruction.'''
-    caption_cn='''图 3　从 RGB 重建 UV 和偏振图像的准确性。
-（a）比较同一受试者鼻部的实测图像与重建图像。三行依次为紫外激发荧光（UV）、平行偏振光（PLH）和交叉偏振光（PLV）。第一列为实测图像（Ground truth），右侧五列依次为 Single-target U-Net、Multi-target U-Net、U-Net++、Swin Transformer 和 Latent diffusion model 从同一张 RGB 图像得到的重建结果。
+    caption_en='''Figure 3. Reconstruction of UV and polarized images from RGB across measurement scales.
+(a) Measured and reconstructed images of the same nasal region in one individual from the held-out test set. From top to bottom, the rows show UV-excited fluorescence (UV), parallel-polarized light (PLH), and cross-polarized light (PLV). From left to right, the columns show the measured image (Ground truth) followed by reconstructions from the same RGB input by Single-target U-Net, Multi-target U-Net, U-Net++, Swin Transformer, and the latent diffusion model (LDM).
+(b) Points show the mean absolute error (L1) between reconstructed and measured images in the porphyrin-signal region (P), UV-spot region (D), other valid skin (O), and full valid face (F). Error bars show one standard deviation across captures.
+(c) Full-face L1 for UV is compared with PLH (left) and PLV (right) for each model. Grey segments show the mean paired difference, calculated by subtracting the polarized-target L1 from the UV L1 within each capture.
+(d) For UV and each polarized target, the absolute-agreement intraclass correlation coefficient, ICC(A,1), measures agreement between reconstructed and measured regional mean intensities in the red, green and blue channels (Supplementary Table S66). Values closer to 1 indicate stronger agreement. Symbols identify models. Each horizontal line connects the lowest and highest model estimates for a given region and channel.
+(e) Count mean absolute error (MAE) is the absolute difference between predicted and measured object counts per capture, averaged across captures. Area MAE is the mean absolute difference between predicted and measured signal area fractions, expressed in percentage points of valid facial area. Count ICC and area ICC measure absolute agreement in counts and area fractions across captures. Local AUROC and PR-AUC assess detection of measured signals in 64 × 64-pixel windows using the predicted area fraction as the score.
+(f) Mask Dice measures overlap between predicted and measured signal masks. Precision, recall and F1 summarize object matching at a 5-pixel centroid-distance tolerance. Centre error is the distance between matched centroids. Matched captures are those with at least one matched object, reported in thousands.
+(g) Curves show the percentage change in L1 error relative to zero shift when the predicted UV image is shifted without additional blurring.'''
+    caption_cn='''图 3　从 RGB 重建 UV 和偏振图像在不同测量尺度上的表现。
+（a）比较独立测试集中同一名受试者鼻部同一位置的实测图像与重建图像。三行依次为紫外激发荧光（UV）、平行偏振光（PLH）和交叉偏振光（PLV）。第一列为实测图像（Ground truth），右侧五列依次为 Single-target U-Net、Multi-target U-Net、U-Net++、Swin Transformer 和 Latent diffusion model 从同一张 RGB 图像得到的重建结果。
 （b）各模型在三种目标模态上的区域重建误差。点表示重建与实测图像之间的平均绝对误差（L1），误差线表示采集记录间的一个标准差。P 为卟啉信号区，D 为 UV 斑区，O 为其余有效皮肤，F 为全脸有效区域。
 （c）比较同一模型重建 UV 和偏振图像时的全脸 L1 误差。左图比较 UV 与 PLH，右图比较 UV 与 PLV。对每次采集，用 UV 误差减去相应的偏振图像误差。灰色区段表示该差值的平均值。
-（d）比较重建图像与实测图像在各面部区域及全脸的平均红、绿、蓝通道强度。横轴为绝对一致性组内相关系数 ICC(A,1)，越接近 1 表示一致性越高。符号代表模型，水平线连接同一区域内各模型的最低值和最高值。
+（d）比较重建图像与实测图像在各面部区域及全脸的平均红、绿、蓝通道强度。横轴为绝对一致性组内相关系数 ICC(A,1)（补充表 S66），越接近 1 表示一致性越高。符号代表模型，水平线连接同一区域内各模型的最低值和最高值。
 （e）比较卟啉信号和 UV 斑的数量、面积占比及局部检出表现。数量和面积占比均用平均绝对误差（MAE）及 ICC 评价，面积占比误差以百分点计。AUROC 和 PR-AUC 衡量模型辨别 64 × 64 像素局部区域内有无相应信号的能力。
 （f）比较重建与实测 UV 图像中信号的位置。Dice 衡量信号掩膜的重叠程度。以 5 像素为质心距离容限匹配单个信号，报告精确率、召回率、F1、匹配后的质心距离，以及至少有一个匹配信号的采集记录数（单位为千）。
-（g）固定实测 UV 图像和区域掩膜，将重建 UV 图像平移 0、1、2、3 或 5 像素。曲线表示 P、D、O 三区的平均 L1 误差相对于未平移时的变化百分比。'''
+（g）固定实测 UV 图像和区域掩膜，在不额外施加模糊的条件下将重建 UV 图像平移 0、1、2、3 或 5 像素。曲线表示 P、D、O 三区的平均 L1 误差相对于未平移时的变化百分比。'''
     (OUT/'Figure3_caption_EN.txt').write_text(caption_en,encoding='utf8')
     (OUT/'Figure3_caption_CN.txt').write_text(caption_cn,encoding='utf8')
+    # Export the caption source alongside the manuscript artwork.
+    copyfile(PROJECT_ROOT / "fig3.tex", OUT / "fig3.tex")
     return {name: OUT/name for name in ['Figure3.pdf','Figure3_two_pages.pdf','Figure3.svg','Figure3.png','Figure3_preview.png']}
 
 

@@ -327,7 +327,7 @@ def finalize(root, c, ctx, protocol):
             for si, signal in enumerate(SIGNALS):
                 pairs = data[mi, ri, si]
                 pairs = pairs[np.isfinite(pairs).all(axis=1)]
-                stat = summarize_pairs(pairs[:, 0], pairs[:, 1], bootstrap_repeats=2000, seed=20261026)
+                stat = summarize_pairs(pairs[:, 0], pairs[:, 1], bootstrap_repeats=2000, seed=20261026, individual_rows=True)
                 audit = independent_point_check(pairs[:, 0], pairs[:, 1], stat)
                 cell = {'model': model, 'region': region, 'signal': signal,
                         'analysis_role': 'reference_domain' if region == 'F_reference' else 'anatomical_subroi',
@@ -351,7 +351,7 @@ def finalize(root, c, ctx, protocol):
         'record_manifest': descriptor(folder / 'record_manifest.json'),
         'independent_audit': descriptor(folder / 'independent_audit.json'),
         'interpretation': 'Descriptive regional encoded-UV intensity agreement only. These results do not establish lesion localization, clinical interchangeability, calibrated fluorophore concentration, or physical irrecoverability.',
-        'unit_note': 'Rows are sample groups, not independently verified patients. Paired sample-group bootstrap intervals do not account for unknown within-patient dependence. No training-seed variation is measured.',
+        'unit_note': 'Each SIIBA participant contributed one four-modality acquisition. Bootstrap intervals describe variation across participants.',
         'ci_note': '95% paired percentile bootstrap CIs (2000 replicates, seed20261026). LoA are bias +/-1.96 sample SD; empirical difference percentiles are supplemental distribution checks. Undefined estimates and bootstrap replicates are explicit.',
         'cells': cells}
     c.save(folder / 'summary.json', summary)

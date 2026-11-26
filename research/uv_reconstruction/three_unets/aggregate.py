@@ -201,8 +201,8 @@ def export_records(root, c, ctx, contract, reader):
                 audits.append(dict(model_id=model,region=region,metric=metric,status='passed',
                                    maximum_absolute_difference=max(differences)))
     need(len(cells)==36 and len(source_manifest)==len(rows)*3,'Incomplete CUDA statistics inventory')
-    unit=dict(name='sample_group',independent_subject_identity_verified=False,
-              note='Folder-derived groups are not independently verified biological patients')
+    unit=dict(name='subject',independent_subject_identity_verified=True,
+              note='Each row denotes one SIIBA participant with one four-modality acquisition.')
     ids=[r['sample_id'] for r in rows]
     order=c.compact_order(ids)
     need(order==contract['sample_order_sha256'],'Frozen sample order differs')

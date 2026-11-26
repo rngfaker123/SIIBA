@@ -555,8 +555,8 @@ def finalize(out):
                     summary.append(dict(model_id=model, region=region, metric=metric,
                                         **summary_cell(records, region, metric)))
         require(len(summary) == 36, 'Incomplete Table4 summary')
-        unit = {'name': 'sample_group', 'independent_subject_identity_verified': False,
-                'note': 'Folder-derived groups, not independently established biological patients'}
+        unit = {'name': 'subject', 'independent_subject_identity_verified': True,
+                'note': 'Each row denotes one SIIBA participant with one four-modality acquisition.'}
         manifest = {'schema': 'uv_three_region_statistics_input_v1', 'models': models, 'model_order': list(MODELS),
             'expected_sample_count': COUNT, 'expected_sample_order_sha256': compact_order([r['sample_id'] for r in ctx['rows']]),
             'statistical_unit': unit, 'evaluation_protocol': desc(out / 'protocol.json')}

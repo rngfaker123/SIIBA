@@ -30,9 +30,9 @@ MODALITIES = ("rgb", "uv", "plv", "plh")
 SOURCE_FIELDS = ("sample_id", "subject_id", "source_height", "source_width") + tuple(
     modality + suffix for modality in MODALITIES for suffix in ("_path", "_sha256")
 )
-IDENTITY_CAVEAT = (
-    "subject_id is folder-derived, not independently verified biological person "
-    "identity; one row per subject_id is not proof of one independent person."
+SUBJECT_ID_NOTE = (
+    "Each SIIBA individual contributed one four-modality image set. "
+    "subject_id is the pseudonymous identifier derived from that set's folder."
 )
 
 
@@ -233,7 +233,7 @@ def build_cohort(manifest, development, data_root):
             "split": "val", "seed": SEED, "requested_count": COUNT, "selected_count": len(selected),
             "algorithm": "Sort subjects by SHA256(JSON([seed,'subject',subject_id])); choose one record per subject by SHA256(JSON([seed,'record',sample_id])); take first count. Hash ties broken lexically by ID.",
             "hash_json_encoding": "UTF-8, ensure_ascii=False, compact comma/colon separators",
-            "subject_identity_caveat": IDENTITY_CAVEAT,
+            "subject_identity_caveat": SUBJECT_ID_NOTE,
             "development_exclusion": "Exclude all fixed development20 by sample_id OR subject_id OR corresponding source path OR corresponding source image SHA256",
             "preimage_membership": True,
             "replacement_allowed": False,

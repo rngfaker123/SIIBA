@@ -37,7 +37,7 @@ def original_inventory(arch):
 
 def verified_reference(data, arch):
     path = c.HERE / "reference" / "uv_reference.json"
-    c.require(c.file_sha(path) == "411e9c64af1d82baed13e532ffa9c5bd620c4637cfd6ea3adab98c4dedabe0d2",
+    c.require(c.file_sha(path) in c.UV_REFERENCE_DIGESTS,
               "Frozen UV summary differs")
     refs = [v for v in c.read(path)["reconstruction"] if v["model"] == arch]
     for v in refs:

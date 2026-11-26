@@ -602,7 +602,7 @@ def report(ctx):
         'Six metrics share one stratum-specific subset; native P/D/O/F each have at least 1000 pixels.',
         'Mean +/- sample SD across three sampling seeds (ddof=1), bits; SD is not a population confidence interval.',
         'Different stratum sizes affect estimation; tiny strata are descriptive and do not establish skin-tone-wide consistency.',
-        'Folder-derived sample groups are not independently verified patients. Pixel MI does not prove physical irrecoverability.']
+        'Each SIIBA individual contributes one paired four-modality acquisition. Pixel MI does not prove physical irrecoverability.']
     summary = seal(dict(schema=SCHEMA + '_report', status='complete', contract=desc(ctx['root'] / 'contract.json'),
         labels=ctx['request']['labels'], table2a=rows, not_included_reasons=reasons, strata=strata,
         verified_results=sum(r.get('result_count', 0) for r in strata), independently_recomputed_cells=sum(len(r['cells']) for r in strata),

@@ -418,7 +418,7 @@ def run(root=None,workers=24,cpus=None):
             'limits':['No new model or detector execution; detector correctness rests on prior frozen VAL acceptance.',
                       'Full independent matching objective audit covers fixed24 QC groups; all1000 have complete metric coherence and Dice checks.',
                       'Bootstrap confidence intervals and paired-test p-values are source-tested but not independently recomputed in this audit.',
-                      'Algorithm-defined objects are not clinical annotations; sample groups are not verified patients.'],
+                      'Algorithm-defined objects are not clinical annotations.'],
             'evidence':{name:util.desc(output/name) for name in ('consumed_files_sha256.jsonl','group_audits.jsonl','report_files_sha256.json')}})
         util.save(output/'acceptance.json',result);return result
     except BaseException:
