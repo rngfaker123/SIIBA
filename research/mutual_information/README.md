@@ -18,7 +18,7 @@ The module docstring describes the manifest fields and mask checks. The test fix
 
 The full TEST experiment extends the comparisons to RGB–UV, RGB–PLH and RGB–PLV in each eligible region. `full_test/mi_work.py` holds the GPU execution and aggregation, including the participant-sampling and neighbour-count analyses. `ita/` and `ita_extension/` provide the stratified analysis. The original full-cohort workflows read frozen cohort orders, sampling metadata and cache receipts from the controlled study tree. The final plotted cohort aggregates are in [the Figure 2 inputs](../../figures/inputs/figure2/).
 
-The [ITA implementation](../ita_labelling/full_face_skin_tone.py) converts native RGB inside the original F mask to CIELAB, takes the componentwise median, and derives the angle and stratum. `evaluate_full_f(image, mask)` accepts a PIL RGB image and a same-size NumPy uint8 mask with values 0 and 255. The [resolution experiment](../resolution/) uses the same eligible individuals across scale factors and recomputes region support at each scale.
+The [ITA implementation](../ita_labelling/full_face_skin_tone.py) converts native RGB inside the original F mask to CIELAB, takes the componentwise median, and derives the angle and stratum. `evaluate_full_f(image, mask)` accepts a PIL RGB image and a same-size NumPy uint8 mask with values 0 and 255.
 
 ## Full-face paired comparison in Figure 2a
 
@@ -31,3 +31,9 @@ python research/mutual_information/paired_capture_mi.py features.json --workers 
 ```
 
 The JSON manifest contains one entry per eligible individual. Each entry includes `sample_id`, `native_width` and a `feature` object with the `path` and `sha256` of its frozen feature NPZ. Relative paths resolve against the manifest directory. The command emits an aggregate JSON report with the paired median difference, sign counts and exact two-sided p-value in scientific notation.
+
+## Resolution analysis in Figure 2c
+
+The [screening code](../resolution/prepare.py) reads the test catalogue in reproducible, hash-based pseudorandom order. The catalogue is sorted by sample IDs derived from the SHA-256 hashes of the relative sample-directory paths. The analysis retained the first 1,000 individuals whose P, D, O and F regions each contained at least 1,000 pixels at all four resolutions (native width and height and 1/2, 1/4 and 1/8 of each dimension). The same individuals were evaluated at every resolution for all six modality pairs.
+
+Within each individual, region and resolution, each of three draws sampled 1,000 pixel locations without replacement. All four modalities used the same coordinates within a draw.

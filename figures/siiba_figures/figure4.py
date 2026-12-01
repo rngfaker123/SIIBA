@@ -248,14 +248,14 @@ def assess_uncertainty(fig, regional, joint):
 CAPTION_EN = """Figure 4. The benefit of uncertainty screening varies by UV signal and measurement task.
 (a) Measured UV image, predicted uncertainty (σ), and absolute reconstruction error for the same face.
 (b) Left, mean predicted σ in the porphyrin (P) and UV-spot (D) regions. Centre, Spearman correlation between σ and channel-averaged absolute pixel error, calculated within each region of each capture and then averaged across captures. Right, percentage of captures meeting the joint coverage criterion before calibration (open circles) and after split conformal calibration (filled circles). A capture met the criterion if the prediction intervals covered at least 95% of measured channel intensities in every nonempty region among P, D, other valid skin (O), and the full valid face (F), with pixels weighted by their regional membership. The dashed line marks the target of 95% of captures. In all three plots, each horizontal line connects estimates for the same model.
-(c) Each model ranked captures by mean full-face σ and retained those with the lowest values. Curves show the percentage reduction in whole-face spot-count mean absolute error (MAE) relative to retaining all eligible captures. For each signal, the curve shows the median across the five models and the shaded band spans the model range. The dashed line marks 80% retention.
+(c) Each model ranked captures by mean full-face σ and retained those with the lowest values. Curves show the percentage reduction in whole-face spot-count mean absolute error (MAE) relative to retaining all eligible captures. The red curve with circles represents porphyrin spots, and the blue curve with squares represents UV spots. At each retention level, the curve shows the median error reduction across the five models, and the shaded band of the same colour spans their minimum and maximum reductions.
 (d) Percentage reduction in pixel MAE within P and D for the same 80% of captures retained by each model. Positive values indicate lower error relative to all eligible captures. Error bars show paired 95% bootstrap confidence intervals.
 """
 
 CAPTION_CN = """图 4　不确定性筛选的收益随 UV 信号类型和测量任务而变化。
 （a）同一张面部图像的实测 UV、预测不确定性（σ）和绝对重建误差。
 （b）左图为卟啉区（P）和 UV 斑区（D）的平均预测 σ。中图为 σ 与三个通道平均绝对像素误差的 Spearman 相关系数，先在每条记录的各区域内计算，再对记录取平均。右图为校准前（空心圆）和分割共形校准后（实心圆）满足联合覆盖要求的记录比例。对 P、D、其余有效皮肤区（O）和全脸有效区域（F），若每个非空区域内至少 95% 的实测通道强度落入相应区间，这条记录即达标。像素按其区域归属比例加权。虚线标示 95% 的记录达标这一目标。三个子图中的每条横线均连接同一模型的两个估计值。
-（c）各模型按全脸平均 σ 为记录排序，优先保留不确定性最低的记录。曲线表示相对于全部合格记录，全脸亮点计数平均绝对误差（MAE）的降幅。每类信号的曲线为五个模型的中位数，阴影覆盖最小值至最大值。虚线标出 80% 保留率。
+（c）各模型按全脸平均 σ 为记录排序，优先保留不确定性最低的记录。曲线表示相对于全部合格记录，全脸亮点计数平均绝对误差（MAE）的降幅。带圆点的红色曲线代表卟啉亮点，带方块的蓝色曲线代表 UV 斑。在每个保留率下，曲线表示五个模型误差降幅的中位数，同色阴影表示这五个模型误差降幅的最小值至最大值。
 （d）在每种模型以同一规则保留的 80% 记录中，计算 P 和 D 区像素 MAE 的百分比降幅。正值表示误差低于全部合格记录的平均水平。误差线为配对自助法估计的 95% 置信区间。
 """
 

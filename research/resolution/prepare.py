@@ -101,6 +101,8 @@ def feature_one(index):
  root=ROOT/'features'/('%06d'%index);root.mkdir(parents=True,exist_ok=False);work={};native={}
  proof=legacy(read(verify(c['native_proof'])))
  for d in DOMAINS:native[d]=load_mask(verify(proof['masks'][d]),row['native_shape'],proof['counts_native'][d],proof['native_array_sha256'][d])
+ # With the cohort fixed, each draw samples 1,000 pixels per region without replacement.
+ # Pixel coordinates within a draw are shared across the four modalities.
  partition(native);sampled=runner.sample_indices(native,row['sample_id']);assert sampled.shape==(3,4,1000)
  assert tuple(runner.DOMAINS)==DOMAINS
  for f in FACTORS:
@@ -142,6 +144,10 @@ def ordered_selection(records,target):
   if len(selected)==target:break
  return selected
 def screen():
+ # The frozen test catalogue is sorted by sample ID, derived from the SHA-256
+ # hash of each relative sample-directory path. Read it in that reproducible
+ # pseudorandom order until 1,000 individuals qualify: P, D, O and F must
+ # each contain at least 1,000 pixels at native, half, quarter and eighth scale.
  q,runner,est,cat,cached=context();start=time.monotonic();selected=[];prefix=[];lookahead=8
  with ProcessPoolExecutor(max_workers=8,initializer=initializer,mp_context=multiprocessing.get_context('spawn')) as pool:
   futures={i:pool.submit(screen_one,i) for i in range(lookahead)};next_submit=lookahead

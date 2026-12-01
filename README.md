@@ -21,7 +21,7 @@ Paired measurements let us ask where RGB shares information with the other modal
 
 ### 1. Information shared with RGB
 
-We estimate mutual information between RGB and each target across the full valid face. We repeat the comparison in three regions defined on measured UV images (porphyrin signals, UV spots and other valid skin) and vary pixel sampling and image resolution. [Regional MI](research/mutual_information/) · [Resolution](research/resolution/) · [Context probes](research/context/)
+We estimate mutual information between RGB and each target across the full valid face. We repeat the comparison in three regions defined on measured UV images (porphyrin signals, UV spots and other valid skin) and vary the number of pixels sampled. For the resolution analysis, we screen the held-out test set in reproducible hash-based pseudorandom order and compare all four resolutions in the first 1,000 individuals with at least 1,000 pixels in each of the four regions at every resolution. [Regional MI](research/mutual_information/) · [Resolution](research/resolution/) · [Context probes](research/context/)
 
 ### 2. Variation across skin tones
 

@@ -30,4 +30,4 @@ Figure 3 also produces `Figure3_two_pages.pdf`, with panels a–c on page 1 and 
 
 Figure 3 includes all five models for UV, PLH and PLV. Panel b plots 60 regional L1 estimates (five models × three targets × four regions). Panel c shows the 10 paired full-face comparisons, and panel d plots 270 ICC estimates across six facial regions including the full face, three colour channels and all 15 model–target combinations.
 
-Figure 4c shows median count-error reductions and the full range across the five models. Panel d shows each model’s change in local intensity error at 80% retention with paired 95% bootstrap confidence intervals. The two panels use the same full-face uncertainty score and eligible cohort.
+In Figure 4c, red circles represent porphyrin spots and blue squares represent UV spots. At each retention level, the lines show the median count-error reduction across the five models and the matching shaded bands span the minimum and maximum reductions. Panel d shows each model’s change in local intensity error at 80% retention with paired 95% bootstrap confidence intervals. The two panels use the same full-face uncertainty score and eligible cohort.
