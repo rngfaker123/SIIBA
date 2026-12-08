@@ -1,11 +1,11 @@
 # SIIBA · Skin Image Information Boundary Atlas
 
+[![arXiv:2612.08639](https://img.shields.io/badge/arXiv-2612.08639-b31b1b)](https://arxiv.org/abs/2612.08639)
+
 <!-- University emblem © CUHK-Shenzhen. Source: https://www.cuhk.edu.cn/sites/default/files/inline-images/logo-1.png -->
 <a href="https://www.cuhk.edu.cn/en/page/4987"><img align="right" width="64" src="assets/cuhk-shenzhen-emblem.png" alt="CUHK-Shenzhen university emblem"></a>
 
 [香港中文大学（深圳） · The Chinese University of Hong Kong, Shenzhen](https://www.cuhk.edu.cn/en/page/4987)
-
-**Preprint** · [A population-scale multimodal atlas reveals the information boundaries of skin imaging (arXiv:2612.08639)](https://arxiv.org/abs/2612.08639)
 
 **How much information about skin can a white-light RGB photograph recover?** SIIBA pairs each RGB photograph with UV-excited fluorescence (UV), parallel-polarized light (PLH) and cross-polarized light (PLV) images from the same session.
 
