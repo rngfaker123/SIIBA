@@ -5,6 +5,8 @@
 
 [香港中文大学（深圳） · The Chinese University of Hong Kong, Shenzhen](https://www.cuhk.edu.cn/en/page/4987)
 
+**Preprint** · [A population-scale multimodal atlas reveals the information boundaries of skin imaging (arXiv:2612.08639)](https://arxiv.org/abs/2612.08639)
+
 **How much information about skin can a white-light RGB photograph recover?** SIIBA pairs each RGB photograph with UV-excited fluorescence (UV), parallel-polarized light (PLH) and cross-polarized light (PLV) images from the same session.
 
 **Study cohort** · 109,489 individuals · one four-image set per individual · 437,956 images
